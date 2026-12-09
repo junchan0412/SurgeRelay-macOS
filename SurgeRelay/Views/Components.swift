@@ -351,6 +351,15 @@ enum Design {
         static let large: CGFloat = 12
     }
 
+    enum Shadow {
+        static let card = Color.black.opacity(0.05)
+        static let cardRadius: CGFloat = 5
+        static let cardY: CGFloat = 1.5
+        static let raised = Color.black.opacity(0.09)
+        static let raisedRadius: CGFloat = 9
+        static let raisedY: CGFloat = 3
+    }
+
     enum Separator {
         static let color = Design.Palette.stroke
         static let rowColor = Design.Palette.rowDivider
@@ -430,7 +439,12 @@ extension View {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .strokeBorder(Design.Palette.stroke, lineWidth: 1)
             }
-            .shadow(color: .black.opacity(0.025), radius: 3, x: 0, y: 1)
+            .shadow(color: Design.Shadow.card, radius: Design.Shadow.cardRadius, x: 0, y: Design.Shadow.cardY)
+    }
+
+    /// Interactive card variant: lifts slightly on hover.
+    func hoverableCard(radius: CGFloat = Design.Card.radius) -> some View {
+        modifier(HoverableCardModifier(radius: radius))
     }
 
     /// Kept for explicit opt-in separators where needed.
@@ -441,6 +455,25 @@ extension View {
                 .frame(height: 1)
                 .padding(.leading, inset)
         }
+    }
+}
+
+private struct HoverableCardModifier: ViewModifier {
+    var radius: CGFloat
+    @State private var isHovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .detailCard(radius: radius)
+            .scaleEffect(isHovered ? 1.006 : 1)
+            .shadow(
+                color: isHovered ? Design.Shadow.raised : Design.Shadow.card,
+                radius: isHovered ? Design.Shadow.raisedRadius : Design.Shadow.cardRadius,
+                x: 0,
+                y: isHovered ? Design.Shadow.raisedY : Design.Shadow.cardY
+            )
+            .onHover { isHovered = $0 }
+            .animation(.snappy(duration: 0.16), value: isHovered)
     }
 }
 

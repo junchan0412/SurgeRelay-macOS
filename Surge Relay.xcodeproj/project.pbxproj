@@ -175,6 +175,14 @@
 		A22A22A22A22A22A22A22A22 /* DetailInfoViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22B22B22B22B22B22B22B22 /* DetailInfoViews.swift */; };
 		A33A33A33A33A33A33A33A33 /* PublishFileAssembler.swift in Sources */ = {isa = PBXBuildFile; fileRef = B33B33B33B33B33B33B33B33 /* PublishFileAssembler.swift */; };
 		A44A44A44A44A44A44A44A44 /* LocalModuleImportPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B44B44B44B44B44B44B44B44 /* LocalModuleImportPreviewView.swift */; };
+		DA1010101D01010101D01010101 /* AdvancedSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = D01010101D01010101D01010101 /* AdvancedSection.swift */; };
+		DA2020202D02020202D02020202 /* ArgumentsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = D02020202D02020202D02020202 /* ArgumentsSection.swift */; };
+		DA3030303D03030303D03030303 /* DiagnosticsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = D03030303D03030303D03030303 /* DiagnosticsSection.swift */; };
+		DA4040404D04040404D04040404 /* LocalOutputAdoptionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D04040404D04040404D04040404 /* LocalOutputAdoptionView.swift */; };
+		DA5050505D05050505D05050505 /* ModuleSyncComparisonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05050505D05050505D05050505 /* ModuleSyncComparisonView.swift */; };
+		DA6060606D06060606D06060606 /* PublishingSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = D06060606D06060606D06060606 /* PublishingSection.swift */; };
+		DA7070707D07070707D07070707 /* SourceAndStorageSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = D07070707D07070707D07070707 /* SourceAndStorageSection.swift */; };
+		DA8080808D08080808D08080808 /* SynchronizationSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = D08080808D08080808D08080808 /* SynchronizationSection.swift */; };
 		A55A55A55A55A55A55A55A55 /* ModuleDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B55B55B55B55B55B55B55B55 /* ModuleDetailView.swift */; };
 		A80A80A80A80A80A80A80A80 /* ModuleSidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B80B80B80B80B80B80B80B80 /* ModuleSidebarView.swift */; };
 		F91F91F91F91F91F91F91F91 /* MainWindowCloseBehavior.swift in Sources */ = {isa = PBXBuildFile; fileRef = C91C91C91C91C91C91C91C91 /* MainWindowCloseBehavior.swift */; };
@@ -415,6 +423,14 @@
 		B22B22B22B22B22B22B22B22 /* DetailInfoViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailInfoViews.swift; sourceTree = "<group>"; };
 		B33B33B33B33B33B33B33B33 /* PublishFileAssembler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublishFileAssembler.swift; sourceTree = "<group>"; };
 		B44B44B44B44B44B44B44B44 /* LocalModuleImportPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalModuleImportPreviewView.swift; sourceTree = "<group>"; };
+		D01010101D01010101D01010101 /* AdvancedSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdvancedSection.swift; sourceTree = "<group>"; };
+		D02020202D02020202D02020202 /* ArgumentsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArgumentsSection.swift; sourceTree = "<group>"; };
+		D03030303D03030303D03030303 /* DiagnosticsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsSection.swift; sourceTree = "<group>"; };
+		D04040404D04040404D04040404 /* LocalOutputAdoptionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalOutputAdoptionView.swift; sourceTree = "<group>"; };
+		D05050505D05050505D05050505 /* ModuleSyncComparisonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleSyncComparisonView.swift; sourceTree = "<group>"; };
+		D06060606D06060606D06060606 /* PublishingSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublishingSection.swift; sourceTree = "<group>"; };
+		D07070707D07070707D07070707 /* SourceAndStorageSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceAndStorageSection.swift; sourceTree = "<group>"; };
+		D08080808D08080808D08080808 /* SynchronizationSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SynchronizationSection.swift; sourceTree = "<group>"; };
 		B55B55B55B55B55B55B55B55 /* ModuleDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleDetailView.swift; sourceTree = "<group>"; };
 		B80B80B80B80B80B80B80B80 /* ModuleSidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleSidebarView.swift; sourceTree = "<group>"; };
 		C91C91C91C91C91C91C91C91 /* MainWindowCloseBehavior.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowCloseBehavior.swift; sourceTree = "<group>"; };
@@ -603,6 +619,14 @@
 				B79782FA982FB6C66E5D50BA /* MenuBarContent.swift */,
 				B26B26B26B26B26B26B26B26 /* ModuleDetailPaneView.swift */,
 				B81B81B81B81B81B81B81B81 /* ModuleDetailSummaryHeader.swift */,
+				D01010101D01010101D01010101 /* AdvancedSection.swift */,
+				D02020202D02020202D02020202 /* ArgumentsSection.swift */,
+				D03030303D03030303D03030303 /* DiagnosticsSection.swift */,
+				D04040404D04040404D04040404 /* LocalOutputAdoptionView.swift */,
+				D05050505D05050505D05050505 /* ModuleSyncComparisonView.swift */,
+				D06060606D06060606D06060606 /* PublishingSection.swift */,
+				D07070707D07070707D07070707 /* SourceAndStorageSection.swift */,
+				D08080808D08080808D08080808 /* SynchronizationSection.swift */,
 				B55B55B55B55B55B55B55B55 /* ModuleDetailView.swift */,
 				B18B18B18B18B18B18B18B18 /* ModuleEditorComponents.swift */,
 				B28B28B28B28B28B28B28B28 /* ModuleEditorSections.swift */,
@@ -1161,6 +1185,14 @@
 				A44A44A44A44A44A44A44A44 /* LocalModuleImportPreviewView.swift in Sources */,
 				93D45771DAD23A3F8AD5473F /* MenuBarContent.swift in Sources */,
 				A26A26A26A26A26A26A26A26 /* ModuleDetailPaneView.swift in Sources */,
+				DA1010101D01010101D01010101 /* AdvancedSection.swift in Sources */,
+				DA2020202D02020202D02020202 /* ArgumentsSection.swift in Sources */,
+				DA3030303D03030303D03030303 /* DiagnosticsSection.swift in Sources */,
+				DA4040404D04040404D04040404 /* LocalOutputAdoptionView.swift in Sources */,
+				DA5050505D05050505D05050505 /* ModuleSyncComparisonView.swift in Sources */,
+				DA6060606D06060606D06060606 /* PublishingSection.swift in Sources */,
+				DA7070707D07070707D07070707 /* SourceAndStorageSection.swift in Sources */,
+				DA8080808D08080808D08080808 /* SynchronizationSection.swift in Sources */,
 				A55A55A55A55A55A55A55A55 /* ModuleDetailView.swift in Sources */,
 				A18A18A18A18A18A18A18A18 /* ModuleEditorComponents.swift in Sources */,
 				A28A28A28A28A28A28A28A28 /* ModuleEditorSections.swift in Sources */,
@@ -1346,7 +1378,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-			CURRENT_PROJECT_VERSION = 119;
+			CURRENT_PROJECT_VERSION = 120;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -1360,7 +1392,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-			MARKETING_VERSION = 3.3.0;
+			MARKETING_VERSION = 3.4.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1444,7 +1476,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-			CURRENT_PROJECT_VERSION = 119;
+			CURRENT_PROJECT_VERSION = 120;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -1464,7 +1496,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-			MARKETING_VERSION = 3.3.0;
+			MARKETING_VERSION = 3.4.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

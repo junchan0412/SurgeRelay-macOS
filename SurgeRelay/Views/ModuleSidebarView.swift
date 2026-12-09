@@ -210,38 +210,14 @@ struct ModuleSidebarView: View {
         identifier: String
     ) -> some View {
         let isSelected = model.selectedModuleID == targetID
-        return Button {
+        return SidebarNavButton(
+            title: title,
+            systemImage: systemImage,
+            badge: badge,
+            badgeIsWarning: badgeIsWarning,
+            isSelected: isSelected
+        ) {
             model.selectedModuleID = targetID
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? Design.Palette.accent : .secondary)
-                    .frame(width: 18, alignment: .center)
-                Text(title)
-                    .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? Design.Palette.accent : .primary)
-                Spacer(minLength: 4)
-                if let badge {
-                    Text(badge)
-                        .font(.system(size: 10, weight: .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(badgeIsWarning ? Design.Palette.warning : .secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1)
-                        .background(
-                            (badgeIsWarning ? Design.Palette.warning : Color.primary).opacity(0.12),
-                            in: Capsule()
-                        )
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
-            .background(
-                isSelected ? Design.Palette.accent.opacity(0.12) : .clear,
-                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-            )
         }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier(identifier)
@@ -487,6 +463,7 @@ private struct ModuleSidebarSectionHeader: View {
 private struct ModuleRow: View {
     let module: RelayModule
     let isSelected: Bool
+    @State private var isHovered = false
 
     private var hasIssue: Bool {
         module.localOutputError != nil || module.state == .failed || module.hasOverrideConflict || module.hasSyncConflict
@@ -535,7 +512,15 @@ private struct ModuleRow: View {
             .accessibilityElement()
             .accessibilityLabel("状态：\(statusHelp)")
         }
+        .padding(.horizontal, 6)
         .padding(.vertical, 4)
+        .background(
+            isHovered && !isSelected ? Color.primary.opacity(0.05) : .clear,
+            in: RoundedRectangle(cornerRadius: Design.Radius.small, style: .continuous)
+        )
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+        .animation(.snappy(duration: 0.15), value: isHovered)
         .animation(.snappy(duration: 0.18), value: module.state)
     }
 
@@ -575,4 +560,56 @@ private struct ModuleRow: View {
 struct ModuleDeleteCandidate {
     let module: RelayModule
     let mode: ModuleDeletionMode
+}
+
+/// Sidebar navigation button with hover highlight for unselected rows.
+@MainActor
+struct SidebarNavButton: View {
+    let title: String
+    let systemImage: String
+    let badge: String?
+    let badgeIsWarning: Bool
+    let isSelected: Bool
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? Design.Palette.accent : .secondary)
+                    .frame(width: 18, alignment: .center)
+                Text(title)
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? Design.Palette.accent : .primary)
+                Spacer(minLength: 4)
+                if let badge {
+                    Text(badge)
+                        .font(.system(size: 10, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(badgeIsWarning ? Design.Palette.warning : .secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1)
+                        .background(
+                            (badgeIsWarning ? Design.Palette.warning : Color.primary).opacity(0.12),
+                            in: Capsule()
+                        )
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+            .background(
+                isSelected ? Design.Palette.accent.opacity(0.12)
+                    : isHovered ? Color.primary.opacity(0.05) : .clear,
+                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+            )
+            .onHover { isHovered = $0 }
+            .animation(.snappy(duration: 0.14), value: isHovered)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(isSelected ? "已选中" : "")
+    }
 }

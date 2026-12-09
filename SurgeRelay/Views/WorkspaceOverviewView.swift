@@ -147,7 +147,7 @@ struct WorkspaceOverviewView: View {
             .padding(.vertical, 12)
             .frame(minWidth: 120, maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
-            .detailCard()
+            .hoverableCard()
         }
         .buttonStyle(.plain)
         .help("在模块库中筛选：\(title)")
@@ -418,7 +418,7 @@ private struct WorkspaceDestinationCard: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
-            .detailCard()
+            .hoverableCard()
         }
         .buttonStyle(.plain)
         .help(detail)
