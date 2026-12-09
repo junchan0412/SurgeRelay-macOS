@@ -3,6 +3,24 @@
     <channel>
         <title>Surge Relay</title>
         <item>
+            <title>3.4.0</title>
+            <pubDate>Thu, 10 Dec 2026 01:35:53 +0800</pubDate>
+            <link>https://github.com/junchan0412/SurgeRelay-macOS/releases/tag/v3.4.0</link>
+            <sparkle:version>120</sparkle:version>
+            <sparkle:shortVersionString>3.4.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# Surge Relay 3.4.0
+
+
+- 模块详情重构：将 850 行的 `ModuleDetailView` 拆分为诊断、模块参数、发布与本地文件、管理关系、同步状态、转换高级选项六个独立区块，另将本地文件接管与双端同步比较两个弹窗各自独立成文件，详情页定位为纯组合层，单文件最大行数降至 220 行左右。
+- 设计系统：新增两级阴影 token 与悬停抬升卡片样式，分组卡片阴影加深，普通卡片与交互卡片分层明确。
+- 交互反馈：侧边栏模块行与工作台、活动记录等导航项在悬停时显示背景高亮；工作台指标卡与发布去向卡在悬停时轻微抬升并加深阴影。
+- 工程结构：新增的界面文件按既有显式文件列表登记进 Xcode 工程，构建与单元测试全部通过。
+- 验证：Debug 构建无警告，单元测试全部通过。
+]]></description>
+            <enclosure url="https://github.com/junchan0412/SurgeRelay-macOS/releases/download/v3.4.0/Surge-Relay-3.4.0.app.zip" length="14295401" type="application/zip" sparkle:edSignature="s2uBQtrxUdf70UC5C+EFi7C/0o0C+pIFC1wZw9yh8zjKXJxeEwL4vCnrm8s0wb72m7QuxItvX3ev3b9AH8OmDw=="/>
+        </item>
+        <item>
             <title>3.3.0</title>
             <pubDate>Wed, 18 Nov 2026 14:38:11 +0800</pubDate>
             <link>https://github.com/junchan0412/SurgeRelay-macOS/releases/tag/v3.3.0</link>
