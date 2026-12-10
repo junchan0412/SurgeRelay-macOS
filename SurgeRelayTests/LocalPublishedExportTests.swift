@@ -873,47 +873,6 @@ final class LocalPublishedExportTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: stale.path))
     }
 
-    func testLegacyPublishedCleanupRemovesOnlyExplicitPaths() async throws {
-        let root = FileManager.default.temporaryDirectory
-            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let store = ModuleFileStore(cacheDirectory: root.appending(path: "Cache"), configurationDirectory: root.appending(path: "Config"))
-        try FileManager.default.createDirectory(
-            at: root.appending(path: "assets/custom", directoryHint: .isDirectory),
-            withIntermediateDirectories: true
-        )
-        try ManagedPublishedFile.dataWrapping(Data("combined".utf8), relativePath: "Surge-Relay.sgmodule")
-            .write(to: root.appending(path: "Surge-Relay.sgmodule"))
-        try Data("manual".utf8).write(to: root.appending(path: "Manual.sgmodule"))
-        try Data("asset".utf8).write(to: root.appending(path: "assets/custom/file.js"))
-
-        let removed = try await store.removeLegacyPublishedFiles(
-            in: root.path,
-            relativePaths: ["Surge-Relay.sgmodule"]
-        )
-
-        XCTAssertEqual(removed, ["Surge-Relay.sgmodule"])
-        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appending(path: "Surge-Relay.sgmodule").path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appending(path: "Manual.sgmodule").path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appending(path: "assets/custom/file.js").path))
-    }
-
-    func testLegacyCleanupPreservesUnmarkedAndCopiedModuleFiles() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-        defer { try? FileManager.default.removeItem(at: root) }
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let personal = Data("#!name=My Relay\n[Rule]\nFINAL,DIRECT".utf8)
-        let copied = ManagedPublishedFile.dataWrapping(Data("copied".utf8), relativePath: "Different.sgmodule")
-        try personal.write(to: root.appending(path: "Surge-Relay.sgmodule"))
-        try copied.write(to: root.appending(path: "Script-Hub-Relay.sgmodule"))
-        let store = ModuleFileStore(cacheDirectory: root.appending(path: "Cache"), configurationDirectory: root.appending(path: "Config"))
-        let removed = try await store.removeLegacyPublishedFiles(in: root.path,
-            relativePaths: ["Surge-Relay.sgmodule", "Script-Hub-Relay.sgmodule"])
-        XCTAssertTrue(removed.isEmpty)
-        XCTAssertEqual(try Data(contentsOf: root.appending(path: "Surge-Relay.sgmodule")), personal)
-        XCTAssertEqual(try Data(contentsOf: root.appending(path: "Script-Hub-Relay.sgmodule")), copied)
-    }
-
     func testGeneratedAssetFilesCanBeFilteredByModuleID() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: root) }

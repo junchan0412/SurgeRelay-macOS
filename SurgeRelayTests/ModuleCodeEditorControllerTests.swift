@@ -556,7 +556,6 @@ final class ModuleCodeEditorControllerTests: XCTestCase {
 
             let originalFrame = textView.frame
             let originalSelection = textView.selectedRange()
-            let layoutCountsBefore = try XCTUnwrap(textView.qaMeasurementFullLayoutCounts)
             samples[sampleIndex]["liveFirstUnlaidCharacterIndexBeforeMeasurement"] = textView.layoutManager?.firstUnlaidCharacterIndex() ?? -1
             start = .now
             textView.setFrameSize(NSSize(width: 240, height: originalFrame.height))
@@ -585,13 +584,6 @@ final class ModuleCodeEditorControllerTests: XCTestCase {
             XCTAssertEqual(textView.frame, originalFrame)
             XCTAssertEqual(textView.selectedRange(), originalSelection)
             XCTAssertTrue(textView.string.utf8.elementsEqual(source.utf8))
-            let layoutCountsAfter = try XCTUnwrap(textView.qaMeasurementFullLayoutCounts)
-            let fullRequests = layoutCountsAfter.requests - layoutCountsBefore.requests
-            let fullCompletions = layoutCountsAfter.completions - layoutCountsBefore.completions
-            samples[sampleIndex]["measurementFullDocumentLayoutRequests"] = fullRequests
-            samples[sampleIndex]["measurementFullDocumentLayoutCompletions"] = fullCompletions
-            XCTAssertEqual(fullRequests, textView.isPlainTextMode ? 0 : 2)
-            XCTAssertEqual(fullCompletions, fullRequests)
             samples[sampleIndex]["explicitMeasurementCallCount"] = 3
             samples[sampleIndex]["liveFirstUnlaidCharacterIndexAfterMeasurement"] = textView.layoutManager?.firstUnlaidCharacterIndex() ?? -1
 

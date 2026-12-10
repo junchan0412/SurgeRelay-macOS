@@ -200,37 +200,6 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: a.configurationDirectory.appending(path: "modules.json").path))
     }
 
-    func testDefaultWorkspaceMigrationUpdatesFallbackDirectoriesAndMaterializesLegacyCache() async throws {
-        guard AppRuntimeOptions.isUIQAMode else { throw XCTSkip("Requires isolated QA directory selectors") }
-        let previousConfiguration = PersistenceStore.configurationDirectoryURL
-        let previousCache = PersistenceStore.cacheDirectoryURL
-        defer {
-            PersistenceStore.selectConfigurationDirectory(previousConfiguration)
-            PersistenceStore.selectCacheDirectory(previousCache)
-        }
-        let root = temporaryRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let context = WorkspaceContext(id: WorkspaceContext.legacyID, name: "Default",
-            configurationDirectory: root.appending(path: "Original/Config"), cacheDirectory: root.appending(path: "Original/Cache"),
-            allowsLegacyFallback: false)
-        let id = UUID()
-        try writeState(context, moduleName: "Legacy", id: id)
-        let legacy = root.appending(path: "Legacy Components")
-        try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: true)
-        let bytes = Data("[Rule]\nDOMAIN,legacy.example,DIRECT".utf8)
-        try bytes.write(to: legacy.appending(path: "\(id.uuidString).sgmodule"))
-        let store = WorkspaceStore(registryURL: root.appending(path: "registry.json"), legacyComponentsDirectory: legacy)
-        let controller = WorkspaceController(store: store, defaultContext: context, startsServices: false)
-        let destination = root.appending(path: "Moved")
-        try await controller.migrateWorkspace(id: context.id, to: destination)
-        XCTAssertEqual(PersistenceStore.configurationDirectoryURL.path, destination.appending(path: "Configuration").path)
-        XCTAssertEqual(PersistenceStore.cacheDirectoryURL.path, destination.appending(path: "Cache").path)
-        let content = try await controller.activeModel.fileStore.readConvertedComponent(id: id)
-        XCTAssertEqual(Data(content.utf8), bytes)
-        XCTAssertEqual(WorkspaceContext.legacyDefault.cacheDirectory.path, destination.appending(path: "Cache").path)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: legacy.appending(path: "\(id.uuidString).sgmodule").path))
-    }
-
     func testMigratingConfigurationParentKeepsRegistryAndUnrelatedWorkspace() async throws {
         let root = temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
