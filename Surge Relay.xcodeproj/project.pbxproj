@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		D117D117D117D117D117D117 /* LocalSourceSyncPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = E117E117E117E117E117E117 /* LocalSourceSyncPlanner.swift */; };
+		C1B2C1B2C1B2C1B2C1B2C1B2 /* SilentMiscalculationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A1C1A1C1A1C1A1C1A1C1A1 /* SilentMiscalculationTests.swift */; };
 		D118D118D118D118D118D118 /* LocalSourceWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = E118E118E118E118E118E118 /* LocalSourceWatcher.swift */; };
 		D119D119D119D119D119D119 /* AppModel+LocalSourceSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = E119E119E119E119E119E119 /* AppModel+LocalSourceSync.swift */; };
 		D11AD11AD11AD11AD11AD11A /* CodeSearchEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = E11AE11AE11AE11AE11AE11A /* CodeSearchEngine.swift */; };
@@ -286,6 +287,7 @@
 
 /* Begin PBXFileReference section */
 		E117E117E117E117E117E117 /* LocalSourceSyncPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalSourceSyncPlanner.swift; sourceTree = "<group>"; };
+		C1A1C1A1C1A1C1A1C1A1C1A1 /* SilentMiscalculationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SilentMiscalculationTests.swift; sourceTree = "<group>"; };
 		E118E118E118E118E118E118 /* LocalSourceWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalSourceWatcher.swift; sourceTree = "<group>"; };
 		E119E119E119E119E119E119 /* AppModel+LocalSourceSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+LocalSourceSync.swift"; sourceTree = "<group>"; };
 		E11AE11AE11AE11AE11AE11A /* CodeSearchEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeSearchEngine.swift; sourceTree = "<group>"; };
@@ -798,6 +800,7 @@
 				3F4A5B6C7D8E9F0011223344 /* ModelAndCoordinatorTests.swift */,
 				4F8A9B0C1D2E3F4051627384 /* ModuleDraftPlannerTests.swift */,
 				4A9E1A2B3C4D5E6F708192A3 /* ModuleMetadataParserTests.swift */,
+				C1A1C1A1C1A1C1A1C1A1C1A1 /* SilentMiscalculationTests.swift */,
 				4E8A9B0C1D2E3F4051627384 /* ModuleOutputFolderTests.swift */,
 				41B2C3D4E5F60718293A4B5C /* ModulePlanningTests.swift */,
 				49C3D4E5F60718293A4B5C6D /* ModuleMetadataRefreshPlannerTests.swift */,
@@ -1048,6 +1051,7 @@
 				2F4A5B6C7D8E9F0011223344 /* ModelAndCoordinatorTests.swift in Sources */,
 				3F8A9B0C1D2E3F4051627384 /* ModuleDraftPlannerTests.swift in Sources */,
 				3A9E1A2B3C4D5E6F708192A3 /* ModuleMetadataParserTests.swift in Sources */,
+				C1B2C1B2C1B2C1B2C1B2C1B2 /* SilentMiscalculationTests.swift in Sources */,
 				3E8A9B0C1D2E3F4051627384 /* ModuleOutputFolderTests.swift in Sources */,
 				31B2C3D4E5F60718293A4B5C /* ModulePlanningTests.swift in Sources */,
 				39C3D4E5F60718293A4B5C6D /* ModuleMetadataRefreshPlannerTests.swift in Sources */,
