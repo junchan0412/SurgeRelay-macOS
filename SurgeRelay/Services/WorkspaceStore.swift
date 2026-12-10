@@ -3,23 +3,15 @@ import Foundation
 struct WorkspaceStore: Sendable {
     typealias Writer = @Sendable (Data, URL) throws -> Void
     let registryURL: URL
-    private let legacyComponentsDirectory: URL?
     private let writeData: Writer
 
     init(registryURL: URL = WorkspaceStore.defaultRegistryURL,
-         legacyComponentsDirectory: URL? = WorkspaceStore.defaultLegacyComponentsDirectory,
          writeData: @escaping Writer = { data, url in
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)
     }) {
         self.registryURL = registryURL
-        self.legacyComponentsDirectory = legacyComponentsDirectory
         self.writeData = writeData
-    }
-
-    static var defaultLegacyComponentsDirectory: URL? {
-        AppRuntimeOptions.isUIQAMode ? nil : FileManager.default.homeDirectoryForCurrentUser
-            .appending(path: "Library/Application Support/Surge Relay/Components", directoryHint: .isDirectory)
     }
 
     static var defaultRegistryURL: URL {
@@ -150,7 +142,6 @@ struct WorkspaceStore: Sendable {
         var installed: [URL] = []
         var removedEmptyDirectories: [URL] = []
         do {
-            try materializeLegacyComponents(for: source)
             for (offset, pair) in zip(sourceRoots, targetRoots).enumerated() where pair.0 != pair.1 {
                 let staged = staging.appending(path: pair.1.lastPathComponent, directoryHint: .isDirectory)
                 if offset == 0 {
@@ -203,21 +194,5 @@ struct WorkspaceStore: Sendable {
         }) else { return "工作区已迁移；旧缓存内包含配置或工作区登记数据，已保留：\(cache.path)" }
         if FileManager.default.fileExists(atPath: cache.path) { try FileManager.default.removeItem(at: cache) }
         return nil
-    }
-
-    private func materializeLegacyComponents(for workspace: WorkspaceDescriptor) throws {
-        guard workspace.isLegacyDefault, let legacyComponentsDirectory else { return }
-        let modules = PersistenceStore.loadModules(in: workspace.configurationDirectory, allowLegacyFallback: false)
-        let manager = FileManager.default
-        for module in modules {
-            let legacy = legacyComponentsDirectory.appending(path: "\(module.id.uuidString).sgmodule")
-            guard manager.fileExists(atPath: legacy.path) else { continue }
-            let snapshot = workspace.cacheDirectory.appending(path: "Snapshots/\(module.id.uuidString.lowercased())")
-            let destination = manager.fileExists(atPath: snapshot.path) ? snapshot.appending(path: "Content.cache")
-                : workspace.cacheDirectory.appending(path: "Components/\(module.id.uuidString).cache")
-            guard !manager.fileExists(atPath: destination.path) else { continue }
-            try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try manager.copyItem(at: legacy, to: destination)
-        }
     }
 }

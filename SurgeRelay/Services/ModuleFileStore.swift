@@ -851,22 +851,6 @@ actor ModuleFileStore {
         }
     }
 
-    func removeLegacyPublishedFiles(in directoryPath: String, relativePaths: [String]) throws -> [String] {
-        let directory = URL(filePath: directoryPath, directoryHint: .isDirectory)
-        guard FileManager.default.fileExists(atPath: directory.path) else { return [] }
-        var removedPaths: [String] = []
-        for relativePath in Set(relativePaths).sorted() {
-            let destination = try exportURL(root: directory, relativePath: relativePath)
-            guard FileManager.default.fileExists(atPath: destination.path) else { continue }
-            let data = try Data(contentsOf: destination)
-            guard ManagedPublishedFile.isManaged(data, relativePath: relativePath) else { continue }
-            try removeManagedPublishedFile(at: destination, relativePath: relativePath, rootDirectory: directory)
-            removedPaths.append(relativePath)
-            try removeEmptyParentDirectories(startingAt: destination.deletingLastPathComponent(), root: directory)
-        }
-        return removedPaths
-    }
-
     private func componentURL(for id: UUID) -> URL {
         let snapshot = snapshotURL(for: id)
         if FileManager.default.fileExists(atPath: snapshot.path) {

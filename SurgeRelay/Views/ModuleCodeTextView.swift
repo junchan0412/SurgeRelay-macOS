@@ -46,17 +46,6 @@ struct ModuleCodeLineMetrics {
 /// `ScrollView`) sidesteps that clip-view compositing bug, and moving the line
 /// numbers into the text view keeps them aligned and scrolling with the content.
 final class CodeTextView: NSTextView {
-    struct MeasurementFullLayoutCounts {
-        var requests = 0
-        var completions = 0
-    }
-    private(set) var qaMeasurementFullLayoutCounts: MeasurementFullLayoutCounts? = {
-        let environment = ProcessInfo.processInfo.environment
-        guard environment["SURGE_RELAY_EDITOR_COMPONENT_MATRIX"] == "1"
-            || NativeQAPerformanceRecorder.outputURL(environment: environment) != nil else { return nil }
-        return MeasurementFullLayoutCounts()
-    }()
-
     static let plainTextThreshold = 256 * 1024
     static let plainTextLineHeight: CGFloat = 22
     static func usesPlainTextMode(_ text: String) -> Bool {
@@ -101,37 +90,31 @@ final class CodeTextView: NSTextView {
 
     var nativeTextSnapshot: String {
         if let cachedNativeText { return cachedNativeText }
-        let result = NativeQAPerformanceRecorder.measure("nativeTextSnapshot.copyUTF8") {
-            let source = string as NSString
-            if let data = source.data(using: String.Encoding.utf8.rawValue, allowLossyConversion: false) {
-                return String(decoding: data, as: UTF8.self)
-            }
+        let source = string as NSString
+        if let data = source.data(using: String.Encoding.utf8.rawValue, allowLossyConversion: false) {
+            cachedNativeText = String(decoding: data, as: UTF8.self)
+        } else {
             var fallback = string
             fallback.makeContiguousUTF8()
-            return fallback
+            cachedNativeText = fallback
         }
-        cachedNativeText = result
-        return result
+        return cachedNativeText!
     }
 
     var lineMetrics: ModuleCodeLineMetrics {
         if let cachedLineMetrics { return cachedLineMetrics }
-        let metrics = NativeQAPerformanceRecorder.measure("document.scanLines") {
-            ModuleCodeLineMetrics(text: nativeTextSnapshot)
-        }
+        let metrics = ModuleCodeLineMetrics(text: nativeTextSnapshot)
         cachedLineMetrics = metrics
         return metrics
     }
 
     override func keyDown(with event: NSEvent) {
-        NativeQAPerformanceRecorder.shared?.keyDown(in: self, eventTimestamp: event.timestamp)
         super.keyDown(with: event)
     }
 
     override func didChangeText() {
         cachedNativeText = nil
         cachedLineMetrics = nil
-        NativeQAPerformanceRecorder.shared?.textChanged(in: self)
         configureDocumentMode(resetAttributes: false)
         gutterView.invalidateLineIndex()
         invalidateContentMeasurement()
@@ -142,7 +125,6 @@ final class CodeTextView: NSTextView {
         super.init(frame: frameRect, textContainer: container)
         gutterView.textView = self
         addSubview(gutterView)
-        _ = NativeQAPerformanceRecorder.shared
     }
 
     @available(*, unavailable)
@@ -186,12 +168,7 @@ final class CodeTextView: NSTextView {
     }
 
     func measuredContentSize(forWidth width: CGFloat) -> CGSize? {
-        return NativeQAPerformanceRecorder.measure("measuredContentSize") {
-            NativeQAPerformanceRecorder.shared?.recordGeometry(width: width, bounds: bounds,
-                textStorageLength: textStorage?.length, isPlainTextMode: isPlainTextMode,
-                cachedPlainTextSize: plainTextSize, hasTextContainer: textContainer != nil,
-                cachedPlainLineCount: cachedLineMetrics?.plainLineCount)
-            if isPlainTextMode {
+        if isPlainTextMode {
                 if plainTextSize == nil { plainTextSize = unwrappedContentSize() }
                 guard let size = plainTextSize else { return nil }
                 let proposedWidth = width > 0 && width.isFinite ? width : size.width
@@ -213,11 +190,7 @@ final class CodeTextView: NSTextView {
             }
             storage.addLayoutManager(layout)
             layout.addTextContainer(container)
-            qaMeasurementFullLayoutCounts?.requests += 1
             layout.ensureLayout(for: container)
-            if qaMeasurementFullLayoutCounts != nil, layout.firstUnlaidCharacterIndex() >= storage.length {
-                qaMeasurementFullLayoutCounts?.completions += 1
-            }
             var height = layout.usedRect(for: container).maxY
             if layout.extraLineFragmentTextContainer === container {
                 height = max(height, layout.extraLineFragmentRect.maxY)
@@ -226,7 +199,6 @@ final class CodeTextView: NSTextView {
             if measuredContentSizes.count >= 8 { measuredContentSizes.removeAll(keepingCapacity: true) }
             measuredContentSizes[width] = size
             return size
-        }
     }
 
     func invalidateContentMeasurement() {
@@ -257,13 +229,11 @@ final class CodeTextView: NSTextView {
     }
 
     private func unwrappedContentSize() -> CGSize {
-        return NativeQAPerformanceRecorder.measure("unwrappedContentSize") {
-            let metrics = lineMetrics
-            return CGSize(
-                width: ceil(CGFloat(metrics.plainLongestLine) * 13 + textContainerInset.width * 2 + 16),
-                height: max(40, CGFloat(metrics.plainLineCount) * Self.plainTextLineHeight + textContainerInset.height * 2)
-            )
-        }
+        let metrics = lineMetrics
+        return CGSize(
+            width: ceil(CGFloat(metrics.plainLongestLine) * 13 + textContainerInset.width * 2 + 16),
+            height: max(40, CGFloat(metrics.plainLineCount) * Self.plainTextLineHeight + textContainerInset.height * 2)
+        )
     }
 
     var cursorPosition: ModuleCodeCursorPosition {
@@ -421,94 +391,92 @@ final class GutterView: NSView {
     }
 
     private func renderBitmap() {
-        NativeQAPerformanceRecorder.measure("gutter.render") {
-            guard let textView,
-                  let layoutManager = textView.layoutManager,
-                  let textContainer = textView.textContainer,
-                  bounds.width > 0, bounds.height > 0 else { return }
+        guard let textView,
+              let layoutManager = textView.layoutManager,
+              let textContainer = textView.textContainer,
+              bounds.width > 0, bounds.height > 0 else { return }
 
-            rebuildLineStarts()
-            let scale = window?.backingScaleFactor ?? 2
-            let size = bounds.size
-            let pixelWidth = Int((size.width * scale).rounded())
-            let pixelHeight = Int((size.height * scale).rounded())
-            guard pixelWidth > 0, pixelHeight > 0,
-                  let rep = NSBitmapImageRep(
-                    bitmapDataPlanes: nil,
-                    pixelsWide: pixelWidth,
-                    pixelsHigh: pixelHeight,
-                    bitsPerSample: 8,
-                    samplesPerPixel: 4,
-                    hasAlpha: true,
-                    isPlanar: false,
-                    colorSpaceName: .deviceRGB,
-                    bytesPerRow: 0,
-                    bitsPerPixel: 0
-                  ) else { return }
-            rep.size = size
+        rebuildLineStarts()
+        let scale = window?.backingScaleFactor ?? 2
+        let size = bounds.size
+        let pixelWidth = Int((size.width * scale).rounded())
+        let pixelHeight = Int((size.height * scale).rounded())
+        guard pixelWidth > 0, pixelHeight > 0,
+              let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: pixelWidth,
+                pixelsHigh: pixelHeight,
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+              ) else { return }
+        rep.size = size
 
-            guard let context = NSGraphicsContext(bitmapImageRep: rep) else { return }
-            let previous = NSGraphicsContext.current
-            NSGraphicsContext.current = context
-            // The bitmap context has a bottom-left origin, so convert each item's
-            // top-down y (matching the flipped text view) with `size.height - y - h`
-            // and draw text upright without flipping the CTM.
-            let height = size.height
+        guard let context = NSGraphicsContext(bitmapImageRep: rep) else { return }
+        let previous = NSGraphicsContext.current
+        NSGraphicsContext.current = context
+        // The bitmap context has a bottom-left origin, so convert each item's
+        // top-down y (matching the flipped text view) with `size.height - y - h`
+        // and draw text upright without flipping the CTM.
+        let height = size.height
 
-            Design.Palette.nsCodeGutter.setFill()
-            NSRect(origin: .zero, size: size).fill()
+        Design.Palette.nsCodeGutter.setFill()
+        NSRect(origin: .zero, size: size).fill()
 
-            let origin = textView.textContainerOrigin
-            let nsString = textView.string as NSString
-            let selectedLine = lineNumber(at: textView.selectedRange().location)
-            let documentViewport = NSRect(
-                x: 0, y: frame.minY - origin.y,
-                width: textView.bounds.width, height: bounds.height
-            )
-            let visibleGlyphRange = layoutManager.glyphRange(forBoundingRectWithoutAdditionalLayout: documentViewport, in: textContainer)
-            layoutManager.enumerateLineFragments(forGlyphRange: visibleGlyphRange) {
-                _, usedRect, _, lineGlyphRange, _ in
-                let characterIndex = layoutManager.characterIndexForGlyph(at: lineGlyphRange.location)
-                let number = self.lineNumber(at: min(characterIndex, nsString.length))
-                let topY = usedRect.minY + origin.y - self.frame.minY
-                if number == selectedLine {
-                    NSColor.controlAccentColor.withAlphaComponent(0.12).setFill()
-                    NSRect(
-                        x: 0,
-                        y: height - topY - usedRect.height,
-                        width: Self.gutterWidth - 1,
-                        height: usedRect.height
-                    ).fill()
-                }
-                let attributes: [NSAttributedString.Key: Any] = [
-                    .font: NSFont.monospacedDigitSystemFont(
-                        ofSize: 11,
-                        weight: number == selectedLine ? .medium : .regular
-                    ),
-                    .foregroundColor: number == selectedLine
-                        ? NSColor.controlAccentColor
-                        : NSColor.secondaryLabelColor,
-                ]
-                let label = "\(number)" as NSString
-                let labelSize = label.size(withAttributes: attributes)
-                label.draw(
-                    in: NSRect(
-                        x: Self.gutterWidth - labelSize.width - 8,
-                        y: height - topY - labelSize.height,
-                        width: labelSize.width,
-                        height: labelSize.height
-                    ),
-                    withAttributes: attributes
-                )
+        let origin = textView.textContainerOrigin
+        let nsString = textView.string as NSString
+        let selectedLine = lineNumber(at: textView.selectedRange().location)
+        let documentViewport = NSRect(
+            x: 0, y: frame.minY - origin.y,
+            width: textView.bounds.width, height: bounds.height
+        )
+        let visibleGlyphRange = layoutManager.glyphRange(forBoundingRectWithoutAdditionalLayout: documentViewport, in: textContainer)
+        layoutManager.enumerateLineFragments(forGlyphRange: visibleGlyphRange) {
+            _, usedRect, _, lineGlyphRange, _ in
+            let characterIndex = layoutManager.characterIndexForGlyph(at: lineGlyphRange.location)
+            let number = self.lineNumber(at: min(characterIndex, nsString.length))
+            let topY = usedRect.minY + origin.y - self.frame.minY
+            if number == selectedLine {
+                NSColor.controlAccentColor.withAlphaComponent(0.12).setFill()
+                NSRect(
+                    x: 0,
+                    y: height - topY - usedRect.height,
+                    width: Self.gutterWidth - 1,
+                    height: usedRect.height
+                ).fill()
             }
-
-            Design.Palette.nsStroke.setFill()
-            NSRect(x: Self.gutterWidth - 1, y: 0, width: 1, height: size.height).fill()
-
-            NSGraphicsContext.current = previous
-            layer?.contentsScale = scale
-            layer?.contents = rep.cgImage
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedDigitSystemFont(
+                    ofSize: 11,
+                    weight: number == selectedLine ? .medium : .regular
+                ),
+                .foregroundColor: number == selectedLine
+                    ? NSColor.controlAccentColor
+                    : NSColor.secondaryLabelColor,
+            ]
+            let label = "\(number)" as NSString
+            let labelSize = label.size(withAttributes: attributes)
+            label.draw(
+                in: NSRect(
+                    x: Self.gutterWidth - labelSize.width - 8,
+                    y: height - topY - labelSize.height,
+                    width: labelSize.width,
+                    height: labelSize.height
+                ),
+                withAttributes: attributes
+            )
         }
+
+        Design.Palette.nsStroke.setFill()
+        NSRect(x: Self.gutterWidth - 1, y: 0, width: 1, height: size.height).fill()
+
+        NSGraphicsContext.current = previous
+        layer?.contentsScale = scale
+        layer?.contents = rep.cgImage
     }
 
     static var gutterWidth: CGFloat { CodeTextView.gutterWidth }
@@ -529,11 +497,9 @@ final class GutterView: NSView {
 
     private func rebuildLineStarts() {
         guard indexedText == nil else { return }
-        NativeQAPerformanceRecorder.measure("gutter.rebuildLineStarts") {
-            guard let textView else { return }
-            indexedText = textView.nativeTextSnapshot
-            lineStarts = textView.lineMetrics.gutterLineStarts
-        }
+        guard let textView else { return }
+        indexedText = textView.nativeTextSnapshot
+        lineStarts = textView.lineMetrics.gutterLineStarts
     }
 
     private func lineNumber(at characterIndex: Int) -> Int {
@@ -751,27 +717,22 @@ struct ModuleCodeTextView: NSViewRepresentable {
         /// Returns true (and records the new state) when the text or selection
         /// changed since the last highlight pass; false when nothing changed.
         func needsHighlight(text: String, selectedModuleID: UUID?) -> Bool {
-            return NativeQAPerformanceRecorder.measure("needsHighlight") {
-                guard lastHighlightedText?.utf8.count != text.utf8.count
-                    || lastHighlightedText?.utf16.elementsEqual(text.utf16) != true
-                    || lastHighlightedSelection != selectedModuleID else {
-                    return false
-                }
-                lastHighlightedText = text
-                lastHighlightedSelection = selectedModuleID
-                return true
+            guard lastHighlightedText?.utf8.count != text.utf8.count
+                || lastHighlightedText?.utf16.elementsEqual(text.utf16) != true
+                || lastHighlightedSelection != selectedModuleID else {
+                return false
             }
+            lastHighlightedText = text
+            lastHighlightedSelection = selectedModuleID
+            return true
         }
 
         func textDidChange(_ notification: Notification) {
-            NativeQAPerformanceRecorder.measure("binding.textDidChange") {
-                guard !isApplyingUpdate, let textView else { return }
-                let changedText = NativeQAPerformanceRecorder.measure("binding.readString") { textView.nativeTextSnapshot }
-                NativeQAPerformanceRecorder.measure("binding.assignString") { text = changedText }
-                publishCursorPosition()
-                textView.refreshGutter()
-                controller?.textDidChange()
-            }
+            guard !isApplyingUpdate, let textView else { return }
+            text = textView.nativeTextSnapshot
+            publishCursorPosition()
+            textView.refreshGutter()
+            controller?.textDidChange()
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
@@ -840,15 +801,13 @@ struct ModuleCodeTextView: NSViewRepresentable {
                     [.foregroundColor: Design.Palette.nsAccent],
                     [.foregroundColor: NSColor.secondaryLabelColor],
                 ]
-                NativeQAPerformanceRecorder.measure("highlight.attributes") {
-                    storage.beginEditing()
-                    storage.setAttributes(Self.defaultAttributes, range: NSRange(location: 0, length: storage.length))
-                    for (index, group) in ranges.enumerated() {
-                        for range in group { storage.addAttributes(attributes[index], range: range) }
-                    }
-                    storage.endEditing()
-                    textView.typingAttributes = Self.defaultAttributes
+                storage.beginEditing()
+                storage.setAttributes(Self.defaultAttributes, range: NSRange(location: 0, length: storage.length))
+                for (index, group) in ranges.enumerated() {
+                    for range in group { storage.addAttributes(attributes[index], range: range) }
                 }
+                storage.endEditing()
+                textView.typingAttributes = Self.defaultAttributes
                 textView.refreshGutter()
                 self.highlightTask = nil
             }

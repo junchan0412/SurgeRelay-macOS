@@ -278,7 +278,6 @@ final class AppModel {
             applyWebServerSettings(persist: false)
             startNetworkRecoveryMonitor()
             restartScheduler()
-            if isLegacyWorkspace { await cleanupLegacyOutputFiles() }
             guard !Task.isCancelled, workspaceIsActive else { return }
             await refreshModuleMetadataFromCache()
             guard !Task.isCancelled, workspaceIsActive else { return }

@@ -33,13 +33,6 @@ extension AppModel {
         return failures == 0
     }
 
-    func cleanupLegacyOutputFiles() async {
-        let paths = legacyPublishedRelativePaths()
-        for directory in legacyOutputCleanupDirectories() {
-            _ = try? await fileStore.removeLegacyPublishedFiles(in: directory, relativePaths: paths)
-        }
-    }
-
     func publishedFiles(
         plan: PublishPlan,
         includeAssets: Bool,
@@ -449,19 +442,4 @@ extension AppModel {
             == LocalSourcePathResolver.canonicalDirectoryURL(for: target)
     }
 
-    private func legacyOutputCleanupDirectories() -> [String] {
-        LegacyOutputCleanupPlanner.cleanupDirectories(
-            outputDirectory: settings.outputDirectory,
-            configurationDirectory: configurationDirectoryPath,
-            localModuleDirectory: settings.localModuleDirectory
-        )
-    }
-
-    private func legacyPublishedRelativePaths() -> [String] {
-        LegacyOutputCleanupPlanner.publishedRelativePaths(
-            combinedModuleFileName: settings.legacyCombinedModuleFileName,
-
-            managedEngineFileName: settings.managedEngineFileName
-        )
-    }
 }

@@ -110,7 +110,6 @@ final class SurgeRelayAppDelegate: NSObject, NSApplicationDelegate {
     weak var workspaces: WorkspaceController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NativeQAPerformanceRecorder.startAtApplicationLaunch()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

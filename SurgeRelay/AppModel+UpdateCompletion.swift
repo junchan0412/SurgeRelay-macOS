@@ -15,7 +15,6 @@ extension AppModel {
     ) async -> Bool {
         let outputSucceeded = await refreshModuleOutputs(moduleIDs: result.moduleIDs, schedulesAutomaticPublish: false)
         guard shouldContinueCurrentWork(generation: generation) else { return false }
-        await cleanupLegacyOutputFiles()
         guard shouldContinueCurrentWork(generation: generation) else { return false }
         let canUseAutomaticGitHubPublish = AutomaticPublishPlanner.canUseAutomaticPublishing(
             context: automaticPublishContext()
