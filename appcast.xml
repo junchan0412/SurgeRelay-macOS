@@ -3,6 +3,23 @@
     <channel>
         <title>Surge Relay</title>
         <item>
+            <title>3.5.0</title>
+            <pubDate>Fri, 11 Dec 2026 12:32:43 +0800</pubDate>
+            <link>https://github.com/junchan0412/SurgeRelay-macOS/releases/tag/v3.5.0</link>
+            <sparkle:version>121</sparkle:version>
+            <sparkle:shortVersionString>3.5.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# Surge Relay 3.5.0
+
+
+- 死代码削减：删除 UI QA 性能录制器（`NativeQAPerformanceRecorder`，482 行）及代码编辑器内 20 处测量包装、旧输出清理链路（`LegacyOutputCleanupPlanner`）与旧版 Components 目录迁移，共约 900 行不再有生产路径的代码。
+- 配置损坏可见化：配置文件损坏时原本只静默保留 `.corrupt-*` 并从备份恢复，现在启动状态栏会说明每个文件的恢复结果，数据事故不再无声。
+- 事故拦截用例：新增 5 个针对静默算错路径的回归测试，覆盖参数转义引号往返、materialize 保留 `#SUBSCRIBED`、同站限流不误伤其他路径、Retry-After 数字/日期双格式解析、受管发布标记的路径核对。
+- 验证：Debug 构建无警告，全部单元测试通过。
+]]></description>
+            <enclosure url="https://github.com/junchan0412/SurgeRelay-macOS/releases/download/v3.5.0/Surge-Relay-3.5.0.app.zip" length="14159373" type="application/zip" sparkle:edSignature="AgeibOdRe3GxWRnSTA5KiRrOhv0d0Coc4/zASMcEyiL5k5oSP7eryVN+EKZ54yXp3o4XaCMOGXK8ftp98OKWAg=="/>
+        </item>
+        <item>
             <title>3.4.0</title>
             <pubDate>Thu, 10 Dec 2026 01:35:53 +0800</pubDate>
             <link>https://github.com/junchan0412/SurgeRelay-macOS/releases/tag/v3.4.0</link>
