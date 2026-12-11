@@ -251,6 +251,10 @@ final class AppModel {
             return
         }
         applyAppearancePreference()
+        let notices = PersistenceStore.recoveryNotices.drain()
+        if !notices.isEmpty {
+            statusMessage = notices.joined(separator: "；")
+        }
         startupRecoveryPending = true
         beginWork(.restoringPreview)
         workActivity.title = "检查恢复记录"

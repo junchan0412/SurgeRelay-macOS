@@ -330,14 +330,28 @@ enum PersistenceStore {
            let value = try? decoder.decode(Value.self, from: data) {
             return value
         }
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         for backup in backupFiles(for: url, configurationDirectory: url.deletingLastPathComponent()) {
             guard let data = try? Data(contentsOf: backup),
                   let value = try? decoder.decode(Value.self, from: data) else { continue }
             preserveCorruptFile(at: url)
             try? data.write(to: url, options: .atomic)
+            recoveryNotices.append("\(url.lastPathComponent)：文件损坏，已从最近备份恢复（损坏文件保留为 .corrupt-*）")
             return value
         }
+        recoveryNotices.append("\(url.lastPathComponent)：文件损坏且无可用备份，已按空数据启动（损坏文件保留为 .corrupt-*）")
         return nil
+    }
+
+    /// 非空 recoveries 记录本次启动发现并处理的数据损坏，启动完成后由
+    /// 调用方并入用户可见的状态消息，避免静默吞掉数据事故。
+    static let recoveryNotices = RecoveryNoticeLog()
+
+    final class RecoveryNoticeLog: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [String] = []
+        func append(_ notice: String) { lock.withLock { items.append(notice) } }
+        func drain() -> [String] { lock.withLock { let out = items; items = []; return out } }
     }
 
     private static func write<Value: Encodable>(_ value: Value, to url: URL) throws {
