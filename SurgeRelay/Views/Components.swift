@@ -297,24 +297,24 @@ struct SheetActionFooter<Content: View>: View {
 
 enum Design {
     enum Palette {
-        static let accent = adaptive(0x1A68E8, 0x5E9EFF)
-        static let canvas = adaptive(0xF5F6F8, 0x18191C)
-        static let surface = adaptive(0xFFFFFF, 0x222429)
-        static let elevated = adaptive(0xEEF0F4, 0x2A2D34)
-        static let codeBackground = adaptive(0xFAFBFC, 0x141518)
-        static let codeGutter = adaptive(0xF1F3F6, 0x1A1C20)
-        static let stroke = adaptive(0xE1E4EA, 0x31343C)
-        static let rowDivider = adaptive(0xECEEF2, 0x2B2E36)
+        static let accent = adaptive(0x2563EB, 0x60A5FA)
+        static let canvas = adaptive(0xF6F7FA, 0x16171B)
+        static let surface = adaptive(0xFFFFFF, 0x202228)
+        static let elevated = adaptive(0xEEF1F6, 0x282B33)
+        static let codeBackground = adaptive(0xFAFBFC, 0x131418)
+        static let codeGutter = adaptive(0xF1F3F6, 0x191B20)
+        static let stroke = adaptive(0xE2E6EE, 0x30343E)
+        static let rowDivider = adaptive(0xECEFF4, 0x2A2D36)
         static let icon = adaptive(0x646A73, 0x9CA3AF)
         static let success = adaptive(0x15803D, 0x4ADE80)
         static let warning = adaptive(0xB45309, 0xFBBF24)
         static let error = adaptive(0xDC2626, 0xF87171)
 
-        static let nsCanvas = adaptiveNSColor(light: 0xF5F6F8, dark: 0x18191C)
-        static let nsCodeBackground = adaptiveNSColor(light: 0xFAFBFC, dark: 0x141518)
-        static let nsCodeGutter = adaptiveNSColor(light: 0xF1F3F6, dark: 0x1A1C20)
-        static let nsStroke = adaptiveNSColor(light: 0xE1E4EA, dark: 0x31343C)
-        static let nsAccent = adaptiveNSColor(light: 0x1A68E8, dark: 0x5E9EFF)
+        static let nsCanvas = adaptiveNSColor(light: 0xF6F7FA, dark: 0x16171B)
+        static let nsCodeBackground = adaptiveNSColor(light: 0xFAFBFC, dark: 0x131418)
+        static let nsCodeGutter = adaptiveNSColor(light: 0xF1F3F6, dark: 0x191B20)
+        static let nsStroke = adaptiveNSColor(light: 0xE2E6EE, dark: 0x30343E)
+        static let nsAccent = adaptiveNSColor(light: 0x2563EB, dark: 0x60A5FA)
 
         private static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
             Color(nsColor: adaptiveNSColor(light: light, dark: dark))
@@ -347,8 +347,8 @@ enum Design {
     enum Radius {
         static let small: CGFloat = 6
         static let medium: CGFloat = 8
-        static let card: CGFloat = 10
-        static let large: CGFloat = 12
+        static let card: CGFloat = 12
+        static let large: CGFloat = 14
     }
 
     enum Shadow {

@@ -6,7 +6,7 @@
 
 | 项目 | 当前值 |
 | --- | --- |
-| 版本 | 3.5.0 (121) |
+| 版本 | 3.6.0 (122) |
 | macOS deployment target | 15.0 |
 | Swift | 6.0，strict concurrency complete |
 
@@ -50,11 +50,11 @@
 | --- | --- |
 | 应用 Swift 文件 | 178 |
 | Swift 测试文件（unit / UI） | 53 / 1 |
-| 源码中的 XCTest 方法 | 677 |
+| 源码中的 XCTest 方法 | 678 |
 | Services / Models / Views / Utilities / App-Core | 72 / 27 / 46 / 3 / 30 |
-| 应用 Swift 行数 | 32,494 |
-| 测试 Swift 行数 | 17,545 |
-| CHANGELOG release 段落 | 121 |
+| 应用 Swift 行数 | 32,760 |
+| 测试 Swift 行数 | 17,576 |
+| CHANGELOG release 段落 | 122 |
 
 ## 主要维护热点
 
@@ -91,7 +91,7 @@ git diff --check
 node script/generate_project_status.mjs --check
 node script/test_web_resources.mjs
 node script/test_web_dom_resources.mjs
-VERSION=3.5.0 BUILD=121 ./script/check_release_configuration.sh
+VERSION=3.6.0 BUILD=122 ./script/check_release_configuration.sh
 
 ./script/run_swift_qa.sh
 

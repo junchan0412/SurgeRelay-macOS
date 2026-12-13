@@ -89,7 +89,14 @@ struct WebHTTPRequest: Sendable {
     }
 
     func decodeBody<Value: Decodable>(_ type: Value.Type) throws -> Value {
-        try JSONDecoder().decode(type, from: body)
+        guard !body.isEmpty else {
+            throw WebAPIError.emptyBody
+        }
+        do {
+            return try JSONDecoder().decode(type, from: body)
+        } catch let error as DecodingError {
+            throw WebAPIError.fromDecodingError(error)
+        }
     }
 }
 
@@ -144,10 +151,22 @@ struct WebHTTPResponse: Sendable {
         )
     }
 
-    static func error(status: Int, message: String) -> WebHTTPResponse {
+    static func error(
+        status: Int,
+        message: String,
+        code: String? = nil,
+        field: String? = nil,
+        hint: String? = nil,
+        expected: String? = nil,
+        headers: [String: String] = [:]
+    ) -> WebHTTPResponse {
         struct Payload: Encodable {
             let error: String
             let message: String
+            let code: String?
+            let field: String?
+            let hint: String?
+            let expected: String?
         }
         let reason = switch status {
         case 400: "Bad Request"
@@ -160,7 +179,19 @@ struct WebHTTPResponse: Sendable {
         case 429: "Too Many Requests"
         default: "Internal Server Error"
         }
-        return .json(Payload(error: message, message: message), status: status, reason: reason)
+        return .json(
+            Payload(
+                error: message,
+                message: message,
+                code: code,
+                field: field,
+                hint: hint,
+                expected: expected
+            ),
+            status: status,
+            reason: reason,
+            headers: headers
+        )
     }
 }
 

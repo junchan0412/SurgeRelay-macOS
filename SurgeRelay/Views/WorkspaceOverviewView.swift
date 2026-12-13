@@ -50,25 +50,32 @@ struct WorkspaceOverviewView: View {
     }
 
     private var headerTitleBlock: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                Text("模块工作台")
-                    .font(.system(size: 22, weight: .bold))
-                MetadataPill(
-                    model.workspaceName,
-                    systemImage: "square.stack.3d.up"
-                )
-                if model.workActivity.isActive {
+        HStack(alignment: .center, spacing: 12) {
+            Image("SummaryIcon")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 40, height: 40)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text("模块工作台")
+                        .font(.system(size: 22, weight: .bold))
                     MetadataPill(
-                        model.workActivity.title,
-                        systemImage: "arrow.triangle.2.circlepath",
-                        tint: Design.Palette.accent
+                        model.workspaceName,
+                        systemImage: "square.stack.3d.up"
                     )
+                    if model.workActivity.isActive {
+                        MetadataPill(
+                            model.workActivity.title,
+                            systemImage: "arrow.triangle.2.circlepath",
+                            tint: Design.Palette.accent
+                        )
+                    }
                 }
+                Text("集中管理多客户端模块转换、本地目录同步与 GitHub 稳定分发。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
             }
-            Text("集中管理多客户端模块转换、本地目录同步与 GitHub 稳定分发。")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
         }
     }
 

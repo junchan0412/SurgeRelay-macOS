@@ -8,16 +8,18 @@ enum WebManagementAPI {
         }
 
         do {
-            if !["/api/state", "/api/session", "/api/source/name"].contains(request.path) {
+            if !["/api/state", "/api/session", "/api/source/name", "/api/help"].contains(request.path) {
                 if let workspace = request.headers["x-relay-workspace"],
                    workspace.lowercased() != model.workspaceID.uuidString.lowercased() {
-                    throw PreviewContentSaveError.changed
+                    throw WebAPIError.workspaceMismatch
                 }
                 if request.method != "GET", !model.isLegacyWorkspace, request.headers["x-relay-workspace"] == nil {
-                    throw PreviewContentSaveError.changed
+                    throw WebAPIError.workspaceHeaderRequired
                 }
             }
             switch (request.method, request.path) {
+            case ("GET", "/api/help"):
+                return .json(apiHelpPayload(workspaceID: model.workspaceID.uuidString))
             case ("POST", "/api/session"):
                 return .json(
                     ActionPayload(ok: true, message: "Web 管理会话已建立。"),
@@ -96,28 +98,49 @@ enum WebManagementAPI {
                 if request.path.hasPrefix("/api/module-saves/") {
                     return try await pendingModuleSaveResponse(for: request, model: model)
                 }
-                return try await moduleResponse(for: request, model: model)
+                if request.path.hasPrefix("/api/modules/") {
+                    return try await moduleResponse(for: request, model: model)
+                }
+                throw WebAPIError.unknownEndpoint(request.path)
             }
         } catch let error as PreviewContentSaveError {
-            return .error(status: error == .changed ? 412 : 409, message: error.localizedDescription)
+            return .error(
+                status: error == .changed ? 412 : 409,
+                message: error.localizedDescription,
+                code: error == .changed ? "CONTENT_CHANGED" : "WORKSPACE_BUSY",
+                hint: error == .changed
+                    ? "内容已被更新，请重新调用 GET /api/modules/:id/preview 获取最新 ETag 后重试。"
+                    : "当前工作区正在执行其他任务，请等待完成后重试。"
+            )
         } catch let error as WebAPIError {
-            return .error(status: error.status, message: error.localizedDescription)
+            return .error(
+                status: error.status,
+                message: error.localizedDescription,
+                code: error.code,
+                field: error.field,
+                hint: error.hint,
+                expected: error.expected,
+                headers: error.responseHeaders
+            )
         } catch let error as RelayError {
             let status = switch error {
             case .duplicateSourceURL: 409
             default: 400
             }
-            return .error(status: status, message: error.localizedDescription)
+            return .error(status: status, message: error.localizedDescription, code: "RELAY_ERROR")
         } catch {
-            return .error(status: 400, message: error.localizedDescription)
+            return .error(status: 400, message: error.localizedDescription, code: "BAD_REQUEST")
         }
     }
 
     private static func pendingModuleSaveResponse(for request: WebHTTPRequest, model: AppModel) async throws -> WebHTTPResponse {
-        guard request.method == "POST" else { throw WebAPIError.methodNotAllowed }
+        guard request.method == "POST" else { throw WebAPIError.methodNotAllowed(allowed: ["POST"]) }
         let components = request.path.split(separator: "/")
-        guard components.count == 4, let id = UUID(uuidString: String(components[2])),
-              model.pendingModuleSaves.contains(where: { $0.id == id }) else {
+        guard components.count == 4 else { throw WebAPIError.unknownEndpoint(request.path) }
+        guard let id = UUID(uuidString: String(components[2])) else {
+            throw WebAPIError.invalidUUID(field: "saveID", value: String(components[2]))
+        }
+        guard model.pendingModuleSaves.contains(where: { $0.id == id }) else {
             throw WebAPIError.moduleNotFound
         }
         guard model.workspaceIsActive, !model.isWorkspaceTransitioning,
@@ -130,7 +153,7 @@ enum WebManagementAPI {
             try await model.cancelPendingModuleSave(id: id)
             return .json(ActionPayload(ok: true, message: "已取消排队保存。"))
         default:
-            throw WebAPIError.methodNotAllowed
+            throw WebAPIError.unknownEndpoint(request.path)
         }
     }
 
@@ -142,11 +165,11 @@ enum WebManagementAPI {
         guard let header else { return nil }
         let value = header.trimmingCharacters(in: .whitespacesAndNewlines)
         guard value.hasPrefix("\""), value.hasSuffix("\""), value.utf8.count == 66 else {
-            throw PreviewContentSaveError.changed
+            throw WebAPIError.invalidIfMatch
         }
         let hash = String(value.dropFirst().dropLast())
         guard hash.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
-            throw PreviewContentSaveError.changed
+            throw WebAPIError.invalidIfMatch
         }
         return hash
     }
@@ -169,9 +192,13 @@ enum WebManagementAPI {
     private static func moduleResponse(for request: WebHTTPRequest, model: AppModel) async throws -> WebHTTPResponse {
         if request.method != "GET", model.isWorking { throw PreviewContentSaveError.busy }
         let components = request.path.split(separator: "/").map(String.init)
-        guard components.count >= 3, components[0] == "api", components[1] == "modules",
-              let id = UUID(uuidString: components[2]),
-              let module = model.modules.first(where: { $0.id == id }) else {
+        guard components.count >= 3, components[0] == "api", components[1] == "modules" else {
+            throw WebAPIError.unknownEndpoint(request.path)
+        }
+        guard let id = UUID(uuidString: components[2]) else {
+            throw WebAPIError.invalidUUID(field: "moduleID", value: components[2])
+        }
+        guard let module = model.modules.first(where: { $0.id == id }) else {
             throw WebAPIError.moduleNotFound
         }
 
@@ -187,7 +214,7 @@ enum WebManagementAPI {
                 try await model.flushPersistence()
                 return .json(ActionPayload(ok: true, message: model.statusMessage))
             default:
-                throw WebAPIError.methodNotAllowed
+                throw WebAPIError.methodNotAllowed(allowed: ["PUT", "DELETE"])
             }
         }
 
@@ -195,7 +222,10 @@ enum WebManagementAPI {
             if request.method == "GET", components.count == 4 {
                 return .json(try await model.moduleVersions(moduleID: id))
             }
-            guard components.count >= 5, let versionID = UUID(uuidString: components[4]) else { throw WebAPIError.invalidBody }
+            guard components.count >= 5 else { throw WebAPIError.methodNotAllowed(allowed: ["GET"]) }
+            guard let versionID = UUID(uuidString: components[4]) else {
+                throw WebAPIError.invalidUUID(field: "versionID", value: components[4])
+            }
             if request.method == "GET", components.count == 5 {
                 let comparison = try await model.compareModuleVersion(moduleID: id, versionID: versionID)
                 return .json(WebVersionComparisonPayload(token: try model.webActionTickets.storeVersion(comparison),
@@ -211,7 +241,7 @@ enum WebManagementAPI {
                 try await model.restoreModuleVersion(comparison)
                 return .json(ActionPayload(ok: true, message: model.statusMessage))
             }
-            throw WebAPIError.methodNotAllowed
+            throw WebAPIError.methodNotAllowed(allowed: components.count == 5 ? ["GET"] : ["POST"])
         }
 
         switch (request.method, components[3]) {
@@ -237,7 +267,9 @@ enum WebManagementAPI {
                 diff: comparison.diff))
         case ("POST", "sync-conflict"):
             let body = try request.decodeBody(WebSyncResolutionRequest.self)
-            guard ["localToGitHub", "gitHubToLocal"].contains(body.direction) else { throw WebAPIError.invalidBody }
+            guard ["localToGitHub", "gitHubToLocal"].contains(body.direction) else {
+                throw WebAPIError.invalidFieldValue(field: "direction", expected: "localToGitHub | gitHubToLocal")
+            }
             let comparison = try model.webActionTickets.consumeComparison(body.token, moduleID: id)
             let current = try await model.moduleSyncComparison(moduleID: id)
             guard ModuleSyncPlanner.isCurrent(comparison, comparedTo: current) else { throw PreviewContentSaveError.changed }
@@ -279,7 +311,7 @@ enum WebManagementAPI {
             let payload = try request.decodeBody(WebArgumentMutation.self)
             let info = await model.moduleArgumentInfo(for: module)
             guard let definition = info.definitions.first(where: { $0.key == payload.key }) else {
-                throw WebAPIError.invalidArgument
+                throw WebAPIError.invalidArgument(key: payload.key, available: info.definitions.map(\.key))
             }
             guard !model.isWorking else { throw PreviewContentSaveError.busy }
             model.setModuleArgument(
@@ -297,8 +329,48 @@ enum WebManagementAPI {
         case ("GET", "icon"):
             return WebManagementAssets.iconResponse(for: module, cacheDirectory: model.cacheDirectoryURL)
         default:
-            throw WebAPIError.methodNotAllowed
+            throw WebAPIError.methodNotAllowed()
         }
+    }
+
+    private struct WebAPIHelpEndpoint: Encodable {
+        let method: String
+        let path: String
+        let summary: String
+    }
+
+    private struct WebAPIHelpPayload: Encodable {
+        let workspaceID: String
+        let requiredWriteHeader: String
+        let endpoints: [WebAPIHelpEndpoint]
+    }
+
+    private static func apiHelpPayload(workspaceID: String) -> WebAPIHelpPayload {
+        WebAPIHelpPayload(
+            workspaceID: workspaceID,
+            requiredWriteHeader: "X-Relay-Workspace: \(workspaceID)",
+            endpoints: [
+                .init(method: "GET", path: "/api/help", summary: "查看所有 API 端点与必填请求头"),
+                .init(method: "GET", path: "/api/state", summary: "获取工作区状态、workspaceID 与模块列表"),
+                .init(method: "GET", path: "/api/activity", summary: "获取当前活动状态与任务进度"),
+                .init(method: "GET", path: "/api/history", summary: "获取更新历史记录"),
+                .init(method: "GET", path: "/api/publishing", summary: "获取发布配置与最近发布状态"),
+                .init(method: "POST", path: "/api/modules", summary: "添加模块（需 X-Relay-Workspace）"),
+                .init(method: "PUT", path: "/api/modules/:id", summary: "更新模块配置（需 X-Relay-Workspace）"),
+                .init(method: "DELETE", path: "/api/modules/:id", summary: "删除模块（需 X-Relay-Workspace）"),
+                .init(method: "POST", path: "/api/modules/:id/update", summary: "触发单个模块更新"),
+                .init(method: "GET", path: "/api/modules/:id/preview", summary: "读取模块预览内容并返回 ETag"),
+                .init(method: "PUT", path: "/api/modules/:id/preview", summary: "保存预览内容（建议携带 If-Match: <ETag>）"),
+                .init(method: "DELETE", path: "/api/modules/:id/preview", summary: "恢复预览内容为自动转换结果"),
+                .init(method: "GET", path: "/api/modules/:id/arguments", summary: "列出模块参数及当前值"),
+                .init(method: "PUT", path: "/api/modules/:id/arguments", summary: "修改单个模块参数"),
+                .init(method: "DELETE", path: "/api/modules/:id/arguments", summary: "重置模块全部参数"),
+                .init(method: "POST", path: "/api/update-all", summary: "触发全部模块更新"),
+                .init(method: "POST", path: "/api/publish/preview", summary: "生成发布预览与确认令牌"),
+                .init(method: "POST", path: "/api/publish", summary: "使用确认令牌执行发布"),
+                .init(method: "POST", path: "/api/tools/convert", summary: "调用规则/脚本转换工具")
+            ]
+        )
     }
 
 }

@@ -245,7 +245,9 @@ struct WebModuleMutation: Decodable {
             draft.storageTargets = targets
         }
         if changesRefreshInterval {
-            if let refreshIntervalMinutes, !(0...10080).contains(refreshIntervalMinutes) { throw WebAPIError.invalidArgument }
+            if let refreshIntervalMinutes, !(0...10080).contains(refreshIntervalMinutes) {
+                throw WebAPIError.invalidFieldValue(field: "refreshIntervalMinutes", expected: "0...10080 (分钟)")
+            }
             draft.refreshIntervalMinutes = refreshIntervalMinutes
         }
         if let category { draft.category = category }
@@ -267,9 +269,19 @@ struct WebModuleMutation: Decodable {
 enum WebAPIError: LocalizedError {
     case invalidModule
     case moduleNotFound
-    case methodNotAllowed
+    case methodNotAllowed(allowed: [String] = [])
+    case unknownEndpoint(String)
+    case workspaceHeaderRequired
+    case workspaceMismatch
+    case emptyBody
+    case invalidJSON(String)
+    case missingField(String)
+    case typeMismatch(field: String, expected: String)
+    case invalidUUID(field: String, value: String)
+    case invalidIfMatch
+    case invalidFieldValue(field: String, expected: String)
     case invalidBody
-    case invalidArgument
+    case invalidArgument(key: String? = nil, available: [String] = [])
     case invalidFormat
     case invalidOutputFormat
     case invalidStorageLocation
@@ -277,23 +289,157 @@ enum WebAPIError: LocalizedError {
 
     var status: Int {
         switch self {
-        case .moduleNotFound: 404
+        case .moduleNotFound, .unknownEndpoint: 404
         case .methodNotAllowed: 405
+        case .workspaceHeaderRequired, .workspaceMismatch: 412
         default: 400
         }
+    }
+
+    var code: String {
+        switch self {
+        case .invalidModule: "INVALID_MODULE"
+        case .moduleNotFound: "MODULE_NOT_FOUND"
+        case .methodNotAllowed: "METHOD_NOT_ALLOWED"
+        case .unknownEndpoint: "UNKNOWN_ENDPOINT"
+        case .workspaceHeaderRequired: "WORKSPACE_HEADER_REQUIRED"
+        case .workspaceMismatch: "WORKSPACE_MISMATCH"
+        case .emptyBody: "EMPTY_BODY"
+        case .invalidJSON: "INVALID_JSON"
+        case .missingField: "MISSING_FIELD"
+        case .typeMismatch: "TYPE_MISMATCH"
+        case .invalidUUID: "INVALID_UUID"
+        case .invalidIfMatch: "INVALID_IF_MATCH"
+        case .invalidFieldValue: "INVALID_FIELD_VALUE"
+        case .invalidBody: "INVALID_BODY"
+        case .invalidArgument: "INVALID_ARGUMENT"
+        case .invalidFormat: "INVALID_FORMAT"
+        case .invalidOutputFormat: "INVALID_OUTPUT_FORMAT"
+        case .invalidStorageLocation: "INVALID_STORAGE_LOCATION"
+        case .invalidSourceURL: "INVALID_SOURCE_URL"
+        }
+    }
+
+    var field: String? {
+        switch self {
+        case .workspaceHeaderRequired, .workspaceMismatch: "X-Relay-Workspace"
+        case .missingField(let name): name
+        case .typeMismatch(let name, _): name
+        case .invalidUUID(let name, _): name
+        case .invalidIfMatch: "If-Match"
+        case .invalidFieldValue(let name, _): name
+        case .invalidArgument: "key"
+        case .invalidFormat: "sourceFormat"
+        case .invalidOutputFormat: "outputFormat"
+        case .invalidStorageLocation: "storageLocation"
+        case .invalidSourceURL: "url"
+        default: nil
+        }
+    }
+
+    var expected: String? {
+        switch self {
+        case .methodNotAllowed(let allowed) where !allowed.isEmpty:
+            allowed.joined(separator: ", ")
+        case .typeMismatch(_, let expected):
+            expected
+        case .invalidUUID:
+            "UUID (例如 550E8400-E29B-41D4-A716-446655440000)"
+        case .invalidIfMatch:
+            "\"<64位小写十六进制SHA-256>\""
+        case .invalidFieldValue(_, let expected):
+            expected
+        default:
+            nil
+        }
+    }
+
+    var hint: String? {
+        switch self {
+        case .unknownEndpoint:
+            "请调用 GET /api/help 查看所有可用接口与请求规范。"
+        case .workspaceHeaderRequired:
+            "请先调用 GET /api/state 获取 workspaceID，并在写请求头中传入 X-Relay-Workspace: <workspaceID>。"
+        case .workspaceMismatch:
+            "当前工作区已切换，请重新调用 GET /api/state 获取最新的 workspaceID。"
+        case .emptyBody:
+            "请求体不能为空，请发送合法的 JSON 对象并设置 Content-Type: application/json。"
+        case .invalidJSON:
+            "请检查 JSON 语法（引号、逗号、括号）是否完整。"
+        case .missingField(let name):
+            "请在 JSON 请求体中补充必填字段 \"\(name)\"。"
+        case .typeMismatch(let name, let expected):
+            "请将字段 \"\(name)\" 改为 \(expected) 类型。"
+        case .invalidUUID:
+            "请先调用 GET /api/state 从 modules[].id 获取合法的 UUID。"
+        case .invalidIfMatch:
+            "请直接原样传入 GET /api/modules/:id/preview 响应头返回的 ETag 值。"
+        case .invalidArgument(_, let available) where !available.isEmpty:
+            "该模块可用参数键：\(available.joined(separator: ", "))。也可调用 GET /api/modules/:id/arguments 查看完整列表。"
+        case .invalidArgument:
+            "请先调用 GET /api/modules/:id/arguments 查看该模块支持的参数键。"
+        case .invalidSourceURL:
+            "请输入完整的 http:// 或 https:// 远程模块地址。"
+        case .methodNotAllowed(let allowed) where !allowed.isEmpty:
+            "该路径仅支持：\(allowed.joined(separator: ", "))。"
+        default:
+            nil
+        }
+    }
+
+    var responseHeaders: [String: String] {
+        if case let .methodNotAllowed(allowed) = self, !allowed.isEmpty {
+            return ["Allow": allowed.joined(separator: ", ")]
+        }
+        return [:]
     }
 
     var errorDescription: String? {
         switch self {
         case .invalidModule: "模块标识无效。"
         case .moduleNotFound: "找不到这个模块。"
-        case .methodNotAllowed: "此处不支持该操作。"
+        case .methodNotAllowed(let allowed):
+            allowed.isEmpty ? "此处不支持该操作。" : "不支持该 HTTP 方法，仅支持 \(allowed.joined(separator: ", "))。"
+        case .unknownEndpoint(let path): "接口不存在：\(path)。"
+        case .workspaceHeaderRequired: "缺少工作区标识请求头 X-Relay-Workspace。"
+        case .workspaceMismatch: "工作区标识 X-Relay-Workspace 与当前活跃工作区不匹配。"
+        case .emptyBody: "请求体为空，缺少 JSON 参数。"
+        case .invalidJSON(let detail): "JSON 格式无效：\(detail)"
+        case .missingField(let name): "缺少必填字段：\(name)。"
+        case .typeMismatch(let name, let expected): "字段 \"\(name)\" 类型错误，期望 \(expected)。"
+        case .invalidUUID(let name, let value): "路径参数 \(name) 不是合法的 UUID：\"\(value)\"。"
+        case .invalidIfMatch: "If-Match 请求头格式无效。"
+        case .invalidFieldValue(let name, let expected): "字段 \"\(name)\" 取值无效，允许值：\(expected)。"
         case .invalidBody: "请求内容不是有效的 UTF-8 文本。"
-        case .invalidArgument: "找不到这个模块参数。"
+        case .invalidArgument(let key, _):
+            if let key { "找不到模块参数 \"\(key)\"。" } else { "找不到这个模块参数。" }
         case .invalidFormat: "来源格式无效。"
         case .invalidOutputFormat: "输出客户端无效。"
         case .invalidStorageLocation: "模块存放位置无效。"
         case .invalidSourceURL: "来源地址无效。"
+        }
+    }
+
+    static func fromDecodingError(_ error: DecodingError) -> WebAPIError {
+        func formatPath(_ path: [CodingKey]) -> String {
+            let formatted = path.map { key in
+                if let index = key.intValue { return "[\(index)]" }
+                return key.stringValue
+            }.joined(separator: ".")
+            return formatted.isEmpty ? "body" : formatted
+        }
+        switch error {
+        case let .keyNotFound(key, context):
+            let fullPath = (context.codingPath + [key]).map(\.stringValue).joined(separator: ".")
+            return .missingField(fullPath)
+        case let .valueNotFound(_, context):
+            return .missingField(formatPath(context.codingPath))
+        case let .typeMismatch(type, context):
+            return .typeMismatch(field: formatPath(context.codingPath), expected: String(describing: type))
+        case let .dataCorrupted(context):
+            return .invalidJSON(context.debugDescription)
+        @unknown default:
+            return .invalidJSON(error.localizedDescription)
         }
     }
 }

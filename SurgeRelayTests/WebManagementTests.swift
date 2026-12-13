@@ -10,10 +10,41 @@ final class WebManagementTests: XCTestCase {
         XCTAssertNil(try WebManagementAPI.previewContentHash(fromIfMatch: nil))
         for invalid in ["W/" + etag, "*", "\"not-a-sha256\"", etag + ", " + etag, String(etag.dropFirst().dropLast())] {
             XCTAssertThrowsError(try WebManagementAPI.previewContentHash(fromIfMatch: invalid)) { error in
-                XCTAssertEqual(error as? PreviewContentSaveError, .changed)
+                guard let apiError = error as? WebAPIError else {
+                    return XCTFail("Expected WebAPIError.invalidIfMatch, got \(error)")
+                }
+                XCTAssertEqual(apiError.code, "INVALID_IF_MATCH")
+                XCTAssertEqual(apiError.field, "If-Match")
+                XCTAssertNotNil(apiError.hint)
             }
         }
         XCTAssertNotEqual(WebManagementAPI.previewETag(for: content), WebManagementAPI.previewETag(for: content + "\n"))
+    }
+
+    func testFailFastDecodeBodyExposesStructuredFieldErrors() throws {
+        struct SampleBody: Decodable {
+            let name: String
+            let count: Int
+        }
+        let emptyReq = WebHTTPRequest(method: "POST", path: "/api/modules", query: [:], headers: [:], body: Data(), isLoopback: true)
+        XCTAssertThrowsError(try emptyReq.decodeBody(SampleBody.self)) { error in
+            XCTAssertEqual((error as? WebAPIError)?.code, "EMPTY_BODY")
+        }
+
+        let missingFieldReq = WebHTTPRequest(method: "POST", path: "/api/modules", query: [:], headers: [:], body: Data("{\"name\":\"demo\"}".utf8), isLoopback: true)
+        XCTAssertThrowsError(try missingFieldReq.decodeBody(SampleBody.self)) { error in
+            let apiError = error as? WebAPIError
+            XCTAssertEqual(apiError?.code, "MISSING_FIELD")
+            XCTAssertEqual(apiError?.field, "count")
+            XCTAssertNotNil(apiError?.hint)
+        }
+
+        let typeMismatchReq = WebHTTPRequest(method: "POST", path: "/api/modules", query: [:], headers: [:], body: Data("{\"name\":\"demo\",\"count\":\"wrong\"}".utf8), isLoopback: true)
+        XCTAssertThrowsError(try typeMismatchReq.decodeBody(SampleBody.self)) { error in
+            let apiError = error as? WebAPIError
+            XCTAssertEqual(apiError?.code, "TYPE_MISMATCH")
+            XCTAssertEqual(apiError?.field, "count")
+        }
     }
 
     func testWebIconContentTypeDetectionOnlyAcceptsRecognizedImages() {

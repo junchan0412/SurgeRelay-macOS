@@ -56,10 +56,16 @@ extension AppModel {
                 }
                 guard shouldContinueCurrentWork(generation: generation) else { return }
                 if settings.github.repositoryIsPrivate == nil, settings.github.isConfigured,
-                   githubTokenStorageStatus != .notChecked, !githubToken.isEmpty,
-                   let isPrivate = try? await githubClient.test(settings: settings.github, token: githubToken) {
-                    settings.github.repositoryIsPrivate = isPrivate
-                    saveSettings()
+                   githubTokenStorageStatus != .notChecked, !githubToken.isEmpty {
+                    do {
+                        settings.github.repositoryIsPrivate = try await githubClient.test(settings: settings.github, token: githubToken)
+                        saveSettings()
+                    } catch {
+                        // 探测失败默认按公开仓库生成 Cloudflare 分发设置，
+                        // 明确写入状态而非静默留下 nil。
+                        settings.github.repositoryIsPrivate = false
+                        statusMessage = "GitHub 仓库可见性探测失败（\(error.localizedDescription)），已按公开仓库处理"
+                    }
                 }
             }
             updatePreparationTask = preparation

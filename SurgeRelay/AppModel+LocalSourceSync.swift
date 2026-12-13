@@ -173,7 +173,9 @@ extension AppModel {
                 guard FileManager.default.fileExists(atPath: url.path) else {
                     throw RelayError.invalidOutput("本地模块文件已缺失：\(url.path)")
                 }
+                var componentReadFailed = false
                 let currentContent = try? await fileStore.readComponent(id: original.id)
+                if currentContent == nil { componentReadFailed = true }
                 if changedPaths?.isEmpty != false, currentContent != nil,
                    let cacheDate = try? await fileStore.componentModificationDate(id: original.id),
                    let fileDate = try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
@@ -203,6 +205,7 @@ extension AppModel {
                 module.moduleDescription = ModuleMetadataParser.moduleDescription(in: content)
                 module.customIconURL = ModuleMetadataParser.iconURL(in: content, relativeTo: module.updateSourceURL)?.absoluteString
                 let converted = try? await fileStore.readConvertedComponent(id: module.id)
+                if converted == nil { componentReadFailed = true }
                 let plan = ModulePreviewEditPlanner.savePlan(module: module, namedContent: content,
                     currentContent: currentContent, convertedContent: converted, automaticallyPublish: false)
                 module = plan.module
@@ -211,6 +214,7 @@ extension AppModel {
                     if defaults[definition.key] != definition.defaultValue { values[definition.key] = definition.defaultValue }
                 }
                 let assets = try await fileStore.generatedAssetFiles(for: [module.id]).map { GeneratedAsset(relativePath: $0.name, data: $0.data) }
+                if componentReadFailed { module.localOutputError = "本地缓存读取失败（已按源文件重新同步，参数默认值可能变化）" }
                 let icon = await processingWorker.iconURL(in: content, relativeTo: module.updateSourceURL)
                 let metadata = ModuleMetadataRefreshPlanner.plan(module: module, cachedContent: content,
                     convertedContent: converted, authoritativeSubscription: ModuleMetadataParser.scriptHubSubscription(in: content),

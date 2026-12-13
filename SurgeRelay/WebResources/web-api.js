@@ -60,11 +60,19 @@
       }
       if (!response.ok) {
         let message = `请求失败（${response.status}）`;
+        let payload = null;
         try {
-          message = (await response.json()).message || message;
+          payload = await response.json();
+          if (payload?.message) {
+            message = payload.message;
+          }
         } catch (_) {}
         const error = new Error(message);
         error.status = response.status;
+        if (payload?.code) error.code = payload.code;
+        if (payload?.field) error.field = payload.field;
+        if (payload?.hint) error.hint = payload.hint;
+        if (payload?.expected) error.expected = payload.expected;
         throw error;
       }
       const contentType = response.headers.get('content-type') || '';

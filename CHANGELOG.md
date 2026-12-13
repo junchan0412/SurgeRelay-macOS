@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.6.0
+
+- 软件图标与品牌视觉重塑：全新设计深靛蓝至电光青渐变 macOS 圆角矩形应用图标（`AppIcon.appiconset`）、摘要图标（`SummaryIcon`）、单色矢量菜单栏模板图标（`MenuBarIcon`）以及全套 Web 管理端图标（`app-icon`、`brand-icon`、`apple-touch-icon`、`favicon`），移除旧版 `Surge Relay.icon` 资产。
+- Fail-Fast API 与自解释错误体系：重构 Web 管理 API 错误响应与参数校验，统一返回结构化 `code`、`field`、`hint`、`expected` 字段并在 `405` 时附带 `Allow` 响应头；区分未知端点（`UNKNOWN_ENDPOINT`）、非法 UUID（`INVALID_UUID`）、缺失/不匹配工作区头（`WORKSPACE_HEADER_REQUIRED` / `WORKSPACE_MISMATCH`）、空请求体/缺字段/类型错误与非法 `If-Match`；新增 `GET /api/help` 自描述接口目录，并同步增强 `RelayError` 可操作指引与 Web 客户端错误元数据透传。
+- 原生与 Web 界面体验升级：统一 macOS 原生端与 Web 管理端至全新 Cobalt-Indigo-Cyan 品牌色板与卡片圆角层级，工作台头部集成新品牌图标；显式暴露本地缓存读取失败与 GitHub 仓库可见性探测失败状态，杜绝静默降级。
+- 验证：Web 资源与 DOM 回归测试、Release 配置预检及全部 Swift 单元测试通过。
+
 ## 3.5.0
 
 - 死代码削减：删除 UI QA 性能录制器（`NativeQAPerformanceRecorder`，482 行）及代码编辑器内 20 处测量包装、旧输出清理链路（`LegacyOutputCleanupPlanner`）与旧版 Components 目录迁移，共约 900 行不再有生产路径的代码。

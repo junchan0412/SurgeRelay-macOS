@@ -9,8 +9,8 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     MACOSX_DEPLOYMENT_TARGET: "15.0"
-    CURRENT_PROJECT_VERSION: 121
-    MARKETING_VERSION: 3.5.0
+    CURRENT_PROJECT_VERSION: 122
+    MARKETING_VERSION: 3.6.0
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 packages:
@@ -41,8 +41,6 @@ targets:
       - path: SurgeRelay/WebResources
         type: folder
         buildPhase: resources
-      - path: Surge Relay.icon
-        buildPhase: resources
     dependencies:
       - sdk: JavaScriptCore.framework
       - package: Sparkle
@@ -58,7 +56,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.allenmiao.SurgeRelay
         PRODUCT_NAME: Surge Relay
         PRODUCT_MODULE_NAME: SurgeRelay
-        ASSETCATALOG_COMPILER_APPICON_NAME: Surge Relay
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_APP_SANDBOX: NO
         SWIFT_STRICT_CONCURRENCY: complete
   SurgeRelayScriptWorker:
