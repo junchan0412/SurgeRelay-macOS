@@ -401,7 +401,7 @@ verify_app_bundle() {
     done
   done < <(find "$app_path/Contents" -type f -print0)
   ok "verified all bundled binaries support macOS $MINIMUM_SYSTEM_VERSION"
-  require_file "$app_path/Contents/Resources/$APP_NAME.icns"
+  require_file "$app_path/Contents/Resources/AppIcon.icns"
   verify_dynamic_library_linkage "$app_path"
   node "$ROOT_DIR/script/verify_web_bundle.mjs" "$app_path"
 }
