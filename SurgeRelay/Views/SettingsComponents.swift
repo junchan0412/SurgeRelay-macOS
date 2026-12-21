@@ -266,16 +266,24 @@ struct SettingsToggleRow: View {
     let title: String
     let icon: String
     let isOn: Binding<Bool>
+    var subtitle: String? = nil
 
-    init(_ title: String, icon: String, isOn: Binding<Bool>) {
+    init(_ title: String, icon: String, isOn: Binding<Bool>, subtitle: String? = nil) {
         self.title = title
         self.icon = icon
         self.isOn = isOn
+        self.subtitle = subtitle
     }
 
     var body: some View {
         SettingsControlRow(title, icon: icon) {
-            HStack {
+            HStack(alignment: .center, spacing: 12) {
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Spacer(minLength: 0)
                 Toggle(title, isOn: isOn)
                     .labelsHidden()

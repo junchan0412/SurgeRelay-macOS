@@ -62,14 +62,20 @@ struct SettingsGeneralView: View {
 
     private var automationSection: some View {
         SettingsSection("自动化") {
+            SettingsToggleRow(
+                "启动时更新模块",
+                icon: "arrow.triangle.2.circlepath",
+                isOn: Binding(
+                    get: { model.settings.automaticallyUpdateOnLaunch },
+                    set: { model.setAutomaticallyUpdateOnLaunch($0) }
+                ),
+                subtitle: "关闭后打开软件不会自动更新模块；若开启了定时刷新，将从本次启动起重新计时。"
+            )
+            .accessibilityIdentifier("settings.automatically-update-on-launch")
             SettingsControlRow("刷新间隔", icon: "clock.arrow.circlepath") {
                 Picker("刷新间隔", selection: Binding(
                     get: { model.settings.refreshIntervalMinutes },
-                    set: {
-                        model.settings.refreshIntervalMinutes = $0
-                        model.saveSettings()
-                        model.restartScheduler()
-                    }
+                    set: { model.setRefreshIntervalMinutes($0) }
                 )) {
                     Text("手动").tag(0)
                     Text("每 15 分钟").tag(15)
@@ -84,13 +90,6 @@ struct SettingsGeneralView: View {
                 get: { model.settings.launchAtLogin },
                 set: { model.setLaunchAtLogin($0) }
             ))
-            SettingsToggleRow("启动时更新模块", icon: "arrow.triangle.2.circlepath", isOn: Binding(
-                get: { model.settings.automaticallyUpdateOnLaunch },
-                set: {
-                    model.settings.automaticallyUpdateOnLaunch = $0
-                    model.saveSettings()
-                }
-            ))
             SettingsToggleRow("自动发布", icon: "arrow.up.doc", isOn: Binding(
                 get: { model.settings.automaticallyPublish },
                 set: {
@@ -104,15 +103,25 @@ struct SettingsGeneralView: View {
                 isOn: Binding(
                     get: { model.settings.watchesLocalModuleChanges },
                     set: { model.setWatchesLocalModuleChanges($0) }
-                )
+                ),
+                subtitle: "本地模块源文件在磁盘上被修改后立即重新转换并刷新输出，无需等待刷新间隔。"
             )
-            .help("本地模块源文件在磁盘上被修改后立即重新转换并刷新输出，无需等待刷新间隔")
+            SettingsToggleRow(
+                "同步本地文件删除",
+                icon: "trash.slash",
+                isOn: Binding(
+                    get: { model.settings.syncsLocalModuleDeletions },
+                    set: { model.setSyncsLocalModuleDeletions($0) }
+                ),
+                subtitle: "磁盘上的本地模块被直接删除后自动同步移除（双目标仅取消本地存放）；关闭后仅标记缺失，不会自动恢复。"
+            )
+            .accessibilityIdentifier("settings.sync-local-deletions")
             SettingsControlRow("本地来源检查", icon: "arrow.triangle.2.circlepath.circle") {
                 Button("立即检查", systemImage: "magnifyingglass") {
                     Task { await model.syncChangedLocalSources(reason: .manual) }
                 }
-                .disabled(!model.settings.watchesLocalModuleChanges)
-                .help("立即比较全部本地模块源文件，同步已经改动的模块")
+                .disabled(!model.settings.watchesLocalModuleChanges && !model.settings.syncsLocalModuleDeletions)
+                .help("立即检查全部本地模块文件的修改与外部删除")
             }
         }
     }

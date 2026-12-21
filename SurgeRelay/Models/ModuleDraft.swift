@@ -79,33 +79,38 @@ struct ModuleDraft: Codable, Sendable {
         iconURL = try container.decode(String.self, forKey: .iconURL)
     }
 
-    var validationMessage: String? {
-        if let refreshIntervalMinutes, !(0...10_080).contains(refreshIntervalMinutes) { return "刷新间隔必须为 0–10080 分钟；0 表示仅手动刷新。" }
-        if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "请输入模块名称。" }
-        let trimmedIcon = iconURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedIcon.isEmpty {
-            guard let iconURL = URL(string: trimmedIcon),
-                  ["http", "https"].contains(iconURL.scheme?.lowercased()),
-                  iconURL.host?.isEmpty == false else {
-                return "图标 URL 仅支持 HTTP 或 HTTPS 地址。"
-            }
-        }
-        guard let url = URL(string: sourceURL) else {
-            return "请输入有效的 HTTP、HTTPS 或本地文件来源地址。"
-        }
-        if url.isFileURL {
-            return nil
-        }
-        guard ["http", "https"].contains(url.scheme?.lowercased()) else {
-            return "请输入有效的 HTTP、HTTPS 或本地文件来源地址。"
-        }
-        return nil
-    }
-
     var normalizedCustomIconURL: String? {
         let trimmed = iconURL.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }
+
+    var customIconPreviewURL: URL? {
+        normalizedCustomIconURL.flatMap(Self.remoteURL)
+    }
+
+    private static func remoteURL(_ value: String) -> URL? {
+        guard let url = URL(string: value), ["http", "https"].contains(url.scheme?.lowercased()),
+              url.host?.isEmpty == false else { return nil }
+        return url
+    }
+
+    var validationIssue: (field: String, message: String)? {
+        if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return ("name", "请输入模块名称。") }
+        let source = sourceURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        if Self.remoteURL(source) == nil && URL(string: source)?.isFileURL != true {
+            return ("sourceURL", "请输入包含主机名的 HTTP、HTTPS 地址，或选择本地文件。")
+        }
+        if storageTargets.isEmpty { return ("storageTargets", "请至少选择一个存放位置。") }
+        if let refreshIntervalMinutes, !(0...10_080).contains(refreshIntervalMinutes) {
+            return ("refreshIntervalMinutes", "刷新间隔必须为 0–10080 分钟，0 表示仅手动刷新。")
+        }
+        if normalizedCustomIconURL != nil && customIconPreviewURL == nil {
+            return ("iconURL", "图标 URL 仅支持 HTTP 或 HTTPS 地址。")
+        }
+        return nil
+    }
+
+    var validationMessage: String? { validationIssue?.message }
 
     func normalizedOutputFileName(for source: String? = nil) -> String {
         let sourceValue = source ?? sourceURL

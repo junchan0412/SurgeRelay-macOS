@@ -13,7 +13,11 @@ extension AppModel {
         _ result: ModuleUpdateRunResult,
         generation: Int
     ) async -> Bool {
-        let outputSucceeded = await refreshModuleOutputs(moduleIDs: result.moduleIDs, schedulesAutomaticPublish: false)
+        let outputSucceeded = await refreshModuleOutputs(
+            moduleIDs: result.moduleIDs,
+            schedulesAutomaticPublish: false,
+            allowsRecreatingMissingLocal: false
+        )
         guard shouldContinueCurrentWork(generation: generation) else { return false }
         guard shouldContinueCurrentWork(generation: generation) else { return false }
         let canUseAutomaticGitHubPublish = AutomaticPublishPlanner.canUseAutomaticPublishing(

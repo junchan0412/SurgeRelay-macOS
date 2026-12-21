@@ -188,6 +188,27 @@ extension AppModel {
         }
     }
 
+    func setAutomaticallyUpdateOnLaunch(_ enabled: Bool) {
+        guard settings.automaticallyUpdateOnLaunch != enabled else { return }
+        settings.automaticallyUpdateOnLaunch = enabled
+        if !enabled, scheduledRefreshBaseline == nil {
+            scheduledRefreshBaseline = .now
+            restartScheduler()
+        }
+        saveSettings()
+    }
+
+    func setRefreshIntervalMinutes(_ minutes: Int) {
+        guard settings.refreshIntervalMinutes != minutes else { return }
+        let wasManual = settings.refreshIntervalMinutes == 0
+        settings.refreshIntervalMinutes = minutes
+        if wasManual, minutes > 0, !settings.automaticallyUpdateOnLaunch {
+            scheduledRefreshBaseline = .now
+        }
+        saveSettings()
+        restartScheduler()
+    }
+
     func restartScheduler() {
         schedulerTask?.cancel()
         guard workspaceIsActive, !isWorkspaceTransitioning, !startupRecoveryPending, !startupRecoveryFailed, !AppRuntimeOptions.isUIQAMode else { return }
@@ -196,7 +217,14 @@ extension AppModel {
                 guard let self else { return }
                 let cooldowns = modules.filter { $0.serverRetryAfter.map { $0 > .now } ?? false }
                 let dates = ModuleRefreshPlanner.updateableModules(in: modules)
-                    .compactMap { ModuleRefreshPlanner.nextDueDate(for: $0, among: cooldowns, globalIntervalMinutes: settings.refreshIntervalMinutes) }
+                    .compactMap {
+                        ModuleRefreshPlanner.nextDueDate(
+                            for: $0,
+                            among: cooldowns,
+                            globalIntervalMinutes: settings.refreshIntervalMinutes,
+                            launchDeferredAt: scheduledRefreshBaseline
+                        )
+                    }
                 guard let next = dates.min() else { return }
                 do { try await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow))) } catch { return }
                 guard !Task.isCancelled else { return }

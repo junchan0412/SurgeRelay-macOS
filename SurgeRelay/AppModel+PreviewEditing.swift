@@ -110,6 +110,7 @@ extension AppModel {
             throw PreviewContentSaveError.changed
         }
         current.localOutputError = module.localOutputError
+        current.observedLocalFilePath = module.observedLocalFilePath
         guard current == module else {
             throw PreviewContentSaveError.changed
         }

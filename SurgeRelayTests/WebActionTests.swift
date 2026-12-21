@@ -6,7 +6,7 @@ final class WebActionTests: XCTestCase {
     func testAggregateRoutesAndStateFieldsHaveBeenRemoved() async throws {
         let (model, module, root) = try await model()
         defer { try? FileManager.default.removeItem(at: root) }
-        for (method, path, status) in [("GET", "/api/combined/preview", 404), ("POST", "/api/modules/\(module.id.uuidString)/enabled", 405)] {
+        for (method, path, status) in [("GET", "/api/combined/preview", 404), ("POST", "/api/modules/\(module.id.uuidString)/enabled", 404)] {
             let response = await WebManagementAPI.response(for: WebHTTPRequest(method: method, path: path,
                 query: [:], headers: [:], body: Data("{\"enabled\":true}".utf8), isLoopback: true), model: model)
             XCTAssertEqual(response.status, status)
@@ -19,6 +19,75 @@ final class WebActionTests: XCTestCase {
         XCTAssertEqual(modules.count, 1)
         XCTAssertNil(modules[0]["isEnabled"])
         XCTAssertNil(modules[0]["publishesStandalone"])
+    }
+
+    func testWebAPIHelpMatchesFailFastRoutesAndModulePreflightIsReadOnly() async throws {
+        let (model, existing, root) = try await model()
+        defer { try? FileManager.default.removeItem(at: root) }
+        func request(_ method: String, _ path: String, body: Data = Data(), workspace: Bool = false) -> WebHTTPRequest {
+            WebHTTPRequest(method: method, path: path, query: [:],
+                headers: workspace ? ["x-relay-workspace": model.workspaceID.uuidString] : [:],
+                body: body, isLoopback: true)
+        }
+
+        let help = await WebManagementAPI.response(for: request("GET", "/api/help"), model: model)
+        XCTAssertEqual(help.status, 200)
+        let helpObject = try XCTUnwrap(JSONSerialization.jsonObject(with: help.body) as? [String: Any])
+        XCTAssertEqual(helpObject["jsonContentType"] as? String, "application/json")
+        let endpoints = try XCTUnwrap(helpObject["endpoints"] as? [[String: Any]])
+        XCTAssertTrue(endpoints.contains { $0["method"] as? String == "POST" && $0["path"] as? String == "/api/modules/validate" })
+        XCTAssertTrue(endpoints.contains { $0["method"] as? String == "POST" && $0["path"] as? String == "/api/modules/:moduleID/versions/:versionID/restore" })
+        XCTAssertTrue(endpoints.contains { $0["method"] as? String == "POST" && $0["path"] as? String == "/api/module-saves/:saveID/retry" })
+
+        let unknown = await WebManagementAPI.response(
+            for: request("POST", "/api/modules/\(existing.id.uuidString)/typo"), model: model)
+        XCTAssertEqual(unknown.status, 404)
+        let wrongMethod = await WebManagementAPI.response(
+            for: request("GET", "/api/modules/\(existing.id.uuidString)/update"), model: model)
+        XCTAssertEqual(wrongMethod.status, 405)
+        XCTAssertEqual(wrongMethod.headers["Allow"], "POST")
+
+        let invalidID = await WebManagementAPI.response(
+            for: request("GET", "/api/modules/not-a-uuid/preview"), model: model)
+        XCTAssertEqual(invalidID.status, 400)
+        let invalidIDBody = try XCTUnwrap(JSONSerialization.jsonObject(with: invalidID.body) as? [String: Any])
+        XCTAssertEqual(invalidIDBody["code"] as? String, "INVALID_UUID")
+        XCTAssertEqual(invalidIDBody["field"] as? String, "moduleID")
+        XCTAssertNotNil(invalidIDBody["hint"] as? String)
+
+        let invalidOutput = Data("""
+        {"name":"Preflight","sourceURL":"https://test.invalid/preflight.sgmodule","outputFormat":"unknown"}
+        """.utf8)
+        let invalid = await WebManagementAPI.response(
+            for: request("POST", "/api/modules/validate", body: invalidOutput, workspace: true), model: model)
+        XCTAssertEqual(invalid.status, 422)
+        let invalidBody = try XCTUnwrap(JSONSerialization.jsonObject(with: invalid.body) as? [String: Any])
+        XCTAssertEqual(invalidBody["code"] as? String, "INVALID_OUTPUT_FORMAT")
+        XCTAssertEqual(invalidBody["field"] as? String, "outputFormat")
+        XCTAssertTrue(try XCTUnwrap(invalidBody["expected"] as? String).contains("surge"))
+
+        let invalidIcon = Data("""
+        {"name":"Preflight","sourceURL":"https://test.invalid/preflight.sgmodule","iconURL":"ftp://invalid.example/icon.png"}
+        """.utf8)
+        let semanticInvalid = await WebManagementAPI.response(
+            for: request("POST", "/api/modules/validate", body: invalidIcon, workspace: true), model: model)
+        XCTAssertEqual(semanticInvalid.status, 422)
+        let semanticBody = try XCTUnwrap(JSONSerialization.jsonObject(with: semanticInvalid.body) as? [String: Any])
+        XCTAssertEqual(semanticBody["code"] as? String, "INVALID_FIELD_VALUE")
+        XCTAssertEqual(semanticBody["field"] as? String, "iconURL")
+        XCTAssertNotEqual(semanticBody["hint"] as? String, semanticBody["message"] as? String)
+
+        let payload = Data("""
+        {"name":"Preflight","sourceURL":"https://test.invalid/preflight.sgmodule","storageTargets":["local"]}
+        """.utf8)
+        let preview = await WebManagementAPI.response(
+            for: request("POST", "/api/modules/validate", body: payload, workspace: true), model: model)
+        XCTAssertEqual(preview.status, 200)
+        let result = try XCTUnwrap(JSONSerialization.jsonObject(with: preview.body) as? [String: Any])
+        XCTAssertEqual(result["name"] as? String, "Preflight")
+        XCTAssertNotNil(result["localStorageRelativePath"] as? String)
+        XCTAssertEqual(model.modules.map(\.id), [existing.id])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appending(path: "Preflight.sgmodule").path))
     }
 
     private func model() async throws -> (AppModel, RelayModule, URL) {

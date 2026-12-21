@@ -148,14 +148,23 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertNil(encoded["publishesStandalone"])
     }
 
-    func testAppSettingsDefaultEnablesLaunchUpdate() throws {
+    func testAppSettingsDefaultDisablesLaunchUpdateAndDecodesExplicitValue() throws {
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
-        XCTAssertTrue(settings.automaticallyUpdateOnLaunch)
+        XCTAssertFalse(settings.automaticallyUpdateOnLaunch)
+        let enabled = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"automaticallyUpdateOnLaunch":true}"#.utf8))
+        XCTAssertTrue(enabled.automaticallyUpdateOnLaunch)
     }
 
     func testAppSettingsDecodeLaunchUpdateFalse() throws {
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"automaticallyUpdateOnLaunch":false}"#.utf8))
         XCTAssertFalse(settings.automaticallyUpdateOnLaunch)
+    }
+
+    func testAppSettingsSyncsLocalModuleDeletionsDefaultsTrueAndDecodesFalse() throws {
+        let defaults = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        XCTAssertTrue(defaults.syncsLocalModuleDeletions)
+        let disabled = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"syncsLocalModuleDeletions":false}"#.utf8))
+        XCTAssertFalse(disabled.syncsLocalModuleDeletions)
     }
 
     func testModuleFilterMatching() {

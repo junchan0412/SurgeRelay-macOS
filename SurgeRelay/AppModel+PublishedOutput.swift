@@ -3,13 +3,27 @@ import Foundation
 @MainActor
 extension AppModel {
     @discardableResult
-    func refreshModuleOutputs(moduleIDs: Set<UUID>? = nil, schedulesAutomaticPublish: Bool = true) async -> Bool {
+    func refreshModuleOutputs(
+        moduleIDs: Set<UUID>? = nil,
+        schedulesAutomaticPublish: Bool = true,
+        allowsRecreatingMissingLocal: Bool = true
+    ) async -> Bool {
         let generation = localChangeGeneration
         let selected = modules.filter { moduleIDs?.contains($0.id) ?? true }
         var failures = 0
         if settings.publishToLocal {
             for module in selected where module.hasLocalStorageTarget && settings.isLocalPublishingEnabled(for: module.outputFormat) {
                 guard shouldContinueCurrentWork(generation: generation) else { return false }
+                if !allowsRecreatingMissingLocal,
+                   let deleted = LocalSourceSyncPlanner.externalDeletions(
+                    modules: [module],
+                    settings: settings
+                   ).first {
+                    if let index = modules.firstIndex(where: { $0.id == module.id }) {
+                        modules[index].localOutputError = "本地模块文件已被外部删除（未自动恢复）：\(deleted.deletedPath)"
+                    }
+                    continue
+                }
                 do {
                     let files = try await selectedLocalPublishedFiles(moduleIDs: [module.id])
                     guard shouldContinueCurrentWork(generation: generation) else { return false }
@@ -241,6 +255,19 @@ extension AppModel {
         storage.publishedRootDirectory = plan.targetDirectory
         storage.publishedFilePaths = mergedPaths
         settings.setLocalStorage(storage, for: outputFormat)
+        let writtenIdentities = Set(plan.currentPaths.map(LocalSourcePathResolver.pathIdentity))
+        var observedChanged = false
+        for index in modules.indices where modules[index].hasLocalStorageTarget && modules[index].outputFormat == outputFormat {
+            let relativePath = modules[index].publishedRelativePath
+            guard writtenIdentities.contains(LocalSourcePathResolver.pathIdentity(relativePath)),
+                  let fileURL = LocalSourcePathResolver.fileURL(relativePath: relativePath, rootDirectoryPath: target) else { continue }
+            let observed = LocalSourceSyncPlanner.canonicalDirectoryPath(fileURL.standardizedFileURL.path)
+            if modules[index].observedLocalFilePath != observed {
+                modules[index].observedLocalFilePath = observed
+                observedChanged = true
+            }
+        }
+        if observedChanged { try? persistModules() }
         saveSettings()
         try await flushPersistence()
         try checkLocalPublishContext(target: target, generation: generation, outputFormat: outputFormat)

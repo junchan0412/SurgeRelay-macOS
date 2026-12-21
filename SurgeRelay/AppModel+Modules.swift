@@ -14,23 +14,22 @@ enum ModuleDeletionMode: Sendable {
 extension AppModel {
     func addModule(from draft: ModuleDraft) throws {
         guard !isWorking else { throw PreviewContentSaveError.busy }
-        _ = try applyModuleAddition(from: draft, id: UUID(), schedulesRefresh: true)
+        try applyModuleAddition(from: draft, id: UUID(), schedulesRefresh: true)
     }
 
-    private func applyModuleAddition(from draft: ModuleDraft, id: UUID, schedulesRefresh: Bool) throws -> UUID {
-        let plan = try ModuleDraftPlanner.addPlan(
-            from: draft,
-            modules: modules,
+    func prepareModule(from draft: ModuleDraft) throws -> RelayModule {
+        try ModuleDraftPlanner.makeModule(from: draft, modules: modules,
+            localModuleDirectory: settings.localModuleDirectory(for: draft.outputFormat))
+    }
 
-            localModuleDirectory: settings.localModuleDirectory(for: draft.outputFormat)
-        )
-        var module = plan.module
+    private func applyModuleAddition(from draft: ModuleDraft, id: UUID, schedulesRefresh: Bool) throws {
+        var module = try prepareModule(from: draft)
         module.id = id
         registerLocalChange()
         modules.append(module)
         invalidateModuleSummaryCache()
         selectedModuleID = module.id
-        if let customIconURL = plan.customIconURL, let url = URL(string: customIconURL) {
+        if let customIconURL = module.customIconURL, let url = URL(string: customIconURL) {
             Task { try? await iconStore.cacheIcon(from: url, for: module.id, force: true) }
         }
         try persistModules()
@@ -39,7 +38,6 @@ extension AppModel {
             ? "已添加 \(module.name)；UI QA 模式未启动自动更新"
             : "已添加 \(module.name)，即将自动更新"
         if schedulesRefresh { scheduleAutomaticUpdate(moduleID: module.id) }
-        return module.id
     }
 
     func updateModule(id: UUID, from draft: ModuleDraft) throws {
@@ -53,7 +51,6 @@ extension AppModel {
             id: id,
             from: draft,
             modules: modules,
-
             localModuleDirectory: settings.localModuleDirectory(for: draft.outputFormat)
         ) else {
             return nil
@@ -91,7 +88,7 @@ extension AppModel {
         }
         invalidateModuleSummaryCache()
         if plan.sourceChanged || plan.customIconChanged {
-            if let customIconURL = plan.customIconURL, let url = URL(string: customIconURL) {
+            if let customIconURL = plan.module.customIconURL, let url = URL(string: customIconURL) {
                 Task { try? await iconStore.cacheIcon(from: url, for: id, force: true) }
             } else {
                 Task { try? await iconStore.removeIcon(for: id) }
@@ -113,7 +110,7 @@ extension AppModel {
         } else {
             Task { await refreshModuleOutputs(moduleIDs: [id]) }
         }
-        if plan.customIconChanged, plan.customIconURL == nil, !plan.sourceChanged {
+        if plan.customIconChanged, plan.module.customIconURL == nil, !plan.sourceChanged {
             Task { await refreshModuleMetadataFromCache() }
         }
         return plan
@@ -127,8 +124,7 @@ extension AppModel {
             refreshSource = try ModuleDraftPlanner.updatePlan(id: moduleID, from: draft, modules: modules,
                 localModuleDirectory: settings.localModuleDirectory(for: draft.outputFormat))?.sourceChanged ?? false
         } else {
-            _ = try ModuleDraftPlanner.addPlan(from: draft, modules: modules,
-                localModuleDirectory: settings.localModuleDirectory(for: draft.outputFormat))
+            _ = try prepareModule(from: draft)
             refreshSource = true
         }
         let item = PendingModuleSave(moduleID: moduleID, draft: draft, refreshSource: refreshSource)
@@ -203,13 +199,13 @@ extension AppModel {
                         moduleID = id
                         let plan = try applyModuleUpdate(id: id, from: item.draft, schedulesRefresh: false)
                         sourceChanged = plan?.sourceChanged ?? false
-                        if let plan, plan.customIconChanged, plan.customIconURL == nil, !plan.sourceChanged {
+                        if let plan, plan.customIconChanged, plan.module.customIconURL == nil, !plan.sourceChanged {
                             refreshMetadata = true
                         }
                     } else {
                         moduleID = item.id
                         if !modules.contains(where: { $0.id == moduleID }) {
-                            _ = try applyModuleAddition(from: item.draft, id: moduleID, schedulesRefresh: false)
+                            try applyModuleAddition(from: item.draft, id: moduleID, schedulesRefresh: false)
                         }
                         sourceChanged = true
                     }
@@ -297,6 +293,40 @@ extension AppModel {
         restartScheduler()
     }
 
+    func removeLocalStorageTarget(moduleID: UUID) async {
+        guard !isWorking else { statusMessage = PreviewContentSaveError.busy.localizedDescription; return }
+        guard let index = modules.firstIndex(where: { $0.id == moduleID }) else { return }
+        let module = modules[index]
+        guard module.hasLocalStorageTarget, module.hasGitHubStorageTarget else { return }
+        registerLocalChange()
+        let format = module.outputFormat
+        let relativeIdentity = LocalSourcePathResolver.pathIdentity(module.publishedRelativePath)
+        var storage = settings.localStorage(for: format)
+        let filteredPaths = storage.publishedFilePaths.filter {
+            LocalSourcePathResolver.pathIdentity($0) != relativeIdentity
+        }
+        if filteredPaths != storage.publishedFilePaths {
+            storage.publishedFilePaths = filteredPaths
+            settings.setLocalStorage(storage, for: format)
+            saveSettings()
+        }
+        modules[index].storageTargets.remove(.local)
+        modules[index].localStorageRelativePath = nil
+        modules[index].observedLocalFilePath = nil
+        modules[index].localOutputError = nil
+        modules[index].pendingLocalOutputRetirements = []
+        modules[index].syncConflict = nil
+        invalidateModuleSummaryCache()
+        try? persistModules()
+        refreshLocalSourceWatching()
+        do { try await flushPersistence() }
+        catch {
+            presentedError = "保存模块存放目标失败：\(error.localizedDescription)"
+            return
+        }
+        statusMessage = "已取消 \(module.name) 的本地存放（保留 GitHub 目标）"
+    }
+
     /// 复制一个模块：保留来源与全部设置，名称与输出文件名按唯一规则生成副本。
     func duplicateModule(id: UUID) throws {
         guard !isWorking else { throw PreviewContentSaveError.busy }
@@ -324,6 +354,7 @@ extension AppModel {
         copy.lastError = nil
         copy.localOutputError = nil
         copy.pendingLocalOutputRetirements = []
+        copy.observedLocalFilePath = nil
         if copy.hasLocalStorageTarget {
             copy.localStorageRelativePath = copy.publishedRelativePath
             copy.preservesOutputFileName = true
@@ -365,6 +396,19 @@ extension AppModel {
                     if let fileName = components.last { moduleForPlanning.outputFileName = String(fileName) }
                 }
                 changed = true
+            }
+            if moduleForPlanning.hasLocalStorageTarget,
+               settings.localStorage(for: moduleForPlanning.outputFormat).isEnabled,
+               let fileURL = LocalSourcePathResolver.fileURL(
+                relativePath: moduleForPlanning.publishedRelativePath,
+                rootDirectoryPath: localModuleDirectory
+               ),
+               LocalSourceSyncPlanner.diskItemExists(at: fileURL) {
+                let observed = LocalSourceSyncPlanner.canonicalDirectoryPath(fileURL.standardizedFileURL.path)
+                if moduleForPlanning.observedLocalFilePath != observed {
+                    moduleForPlanning.observedLocalFilePath = observed
+                    changed = true
+                }
             }
             guard let content = try? await fileStore.readComponent(id: moduleValue.id) else {
                 if let subscription = localMetadata?.scriptHubSubscription,

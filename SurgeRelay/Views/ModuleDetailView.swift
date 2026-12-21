@@ -34,6 +34,7 @@ struct ModuleDetailView: View {
                     localOutputError: $localOutputError,
                     isPreparingLocalAdoption: $isPreparingLocalAdoption,
                     onWriteLocalOutput: writeLocalOutput,
+                    onSyncMissingDeletion: syncMissingLocalDeletion,
                     onPrepareLocalAdoption: prepareLocalOutputAdoption,
                     onRevealInFinder: revealLocalFileInFinder
                 )
@@ -155,6 +156,17 @@ struct ModuleDetailView: View {
                 localOutputError = error.localizedDescription
             }
             await refreshLocalOutput()
+        }
+    }
+
+    private func syncMissingLocalDeletion() {
+        Task {
+            if module.hasGitHubStorageTarget {
+                await model.removeLocalStorageTarget(moduleID: module.id)
+                await refreshLocalOutput()
+            } else {
+                await model.deleteModule(id: module.id, mode: .removeFromList)
+            }
         }
     }
 

@@ -115,11 +115,15 @@ extension AppModel {
                     of: result.content,
                     assets: result.assets
                 )
-                imported.append(LocalModuleImportPlanner.successfulImportModule(
+                var importedModule = LocalModuleImportPlanner.successfulImportModule(
                     module,
                     convertedContent: result.content,
                     contentHash: fingerprint
-                ))
+                )
+                importedModule.observedLocalFilePath = LocalSourceSyncPlanner.canonicalDirectoryPath(
+                    snapshot.fileURL.standardizedFileURL.path
+                )
+                imported.append(importedModule)
             } catch {
                 guard shouldContinueCurrentWork() else { return }
                 failures.append("\(candidate.relativePath)：\(error.localizedDescription)")

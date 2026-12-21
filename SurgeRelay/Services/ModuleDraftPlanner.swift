@@ -1,23 +1,11 @@
 import Foundation
 
-struct ModuleDraftAddPlan: Equatable, Sendable {
-    var module: RelayModule
-
-    var customIconURL: String? {
-        module.customIconURL
-    }
-}
-
 struct ModuleDraftUpdatePlan: Equatable, Sendable {
     var module: RelayModule
     var hasChanges: Bool
     var sourceChanged: Bool
     var customIconChanged: Bool
     var adoptedLocalPublishedPath: String?
-
-    var customIconURL: String? {
-        module.customIconURL
-    }
 }
 
 struct ModuleDraftRelationshipPresentation: Equatable, Sendable {
@@ -112,11 +100,11 @@ enum ModuleDraftRelationshipPlanner {
 }
 
 enum ModuleDraftPlanner {
-    static func addPlan(
+    static func makeModule(
         from draft: ModuleDraft,
         modules: [RelayModule],
         localModuleDirectory: String
-    ) throws -> ModuleDraftAddPlan {
+    ) throws -> RelayModule {
         if let message = draft.validationMessage { throw RelayError.invalidOutput(message) }
         let normalizedDraft = try normalizedDraftValues(
             draft,
@@ -151,7 +139,7 @@ enum ModuleDraftPlanner {
                 from: normalizedDraft.source
             )
         }
-        return ModuleDraftAddPlan(module: module)
+        return module
     }
 
     static func updatePlan(
@@ -224,6 +212,12 @@ enum ModuleDraftPlanner {
         module.customIconURL = normalizedDraft.customIconURL
         if current.publishedRelativePath != module.publishedRelativePath || current.storageTargets != module.storageTargets {
             module.localOutputError = nil
+        }
+        if current.publishedRelativePath != module.publishedRelativePath ||
+            current.outputFormat != module.outputFormat ||
+            !module.hasLocalStorageTarget ||
+            (!current.hasLocalStorageTarget && module.hasLocalStorageTarget) {
+            module.observedLocalFilePath = nil
         }
         module.detectedSourceFormat = normalizedDraft.detectedSourceFormat
         if sourceChanged {
@@ -320,7 +314,7 @@ enum ModuleDraftPlanner {
             for: draft,
             source: source,
             modules: modules,
-                        excluding: excludedID
+            excluding: excludedID
         )
         let localStorageRelativePath = try ModuleNamingPlanner.localStorageRelativePath(
             storageLocation: draft.storageLocation,

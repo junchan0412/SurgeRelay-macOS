@@ -25,7 +25,7 @@ struct ModuleCollectionSummary: Equatable, Sendable {
             if module.hasGitHubStorageTarget { githubCount += 1 }
             if module.state == .failed { failedCount += 1 }
             if module.hasOverrideConflict { overrideConflictCount += 1 }
-            if module.localOutputError != nil || module.state == .failed || module.hasOverrideConflict || module.hasSyncConflict { attentionCount += 1 }
+            if ModuleFilter.attention.matches(module) { attentionCount += 1 }
             if isUpdateable(module) { updateableCount += 1 }
             if let lastUpdatedAt = module.lastUpdatedAt {
                 if let currentLatest = latestUpdatedAt {

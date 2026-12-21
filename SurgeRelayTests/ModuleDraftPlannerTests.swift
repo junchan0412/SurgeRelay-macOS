@@ -10,15 +10,15 @@ final class ModuleDraftPlannerTests: XCTestCase {
         var modules: [RelayModule] = []
         for format in ModuleOutputFormat.allCases {
             draft.outputFormat = format
-            let plan = try ModuleDraftPlanner.addPlan(from: draft, modules: modules, localModuleDirectory: "/tmp/Clients")
-            XCTAssertEqual(plan.module.outputFormat, format)
-            XCTAssertEqual((plan.module.outputFileName as NSString).pathExtension, format.fileExtension)
-            XCTAssertFalse(modules.contains { $0.publishedRelativePath == plan.module.publishedRelativePath })
-            modules.append(plan.module)
+            let created = try ModuleDraftPlanner.makeModule(from: draft, modules: modules, localModuleDirectory: "/tmp/Clients")
+            XCTAssertEqual(created.outputFormat, format)
+            XCTAssertEqual((created.outputFileName as NSString).pathExtension, format.fileExtension)
+            XCTAssertFalse(modules.contains { $0.publishedRelativePath == created.publishedRelativePath })
+            modules.append(created)
         }
         XCTAssertEqual(modules.count, 6)
         draft.outputFormat = .loon
-        XCTAssertThrowsError(try ModuleDraftPlanner.addPlan(from: draft, modules: modules, localModuleDirectory: "/tmp/Clients")) {
+        XCTAssertThrowsError(try ModuleDraftPlanner.makeModule(from: draft, modules: modules, localModuleDirectory: "/tmp/Clients")) {
             guard let error = $0 as? RelayError, case .duplicateSourceURL = error else { return XCTFail("Expected duplicate source for the same client") }
         }
     }
@@ -93,15 +93,15 @@ final class ModuleDraftPlannerTests: XCTestCase {
         draft.name = "Subscribed"
         draft.sourceURL = "https://script.hub/file/_start_/https://example.com/demo.conf/_end_/Demo.sgmodule?type=qx-rewrite&target=surge-module"
 
-        let plan = try ModuleDraftPlanner.addPlan(
+        let created = try ModuleDraftPlanner.makeModule(
             from: draft,
             modules: [],
             localModuleDirectory: ""
         )
 
-        XCTAssertEqual(plan.module.initialSourceURL, "https://example.com/demo.conf")
-        XCTAssertEqual(plan.module.updateSourceURL, "https://example.com/demo.conf")
-        XCTAssertEqual(plan.module.initialSource, .subscribed(.quantumultX))
+        XCTAssertEqual(created.initialSourceURL, "https://example.com/demo.conf")
+        XCTAssertEqual(created.updateSourceURL, "https://example.com/demo.conf")
+        XCTAssertEqual(created.initialSource, .subscribed(.quantumultX))
     }
 
     func testAddPlanClassifiesPlainRemoteAddressAsRemoteSource() throws {
@@ -109,16 +109,16 @@ final class ModuleDraftPlannerTests: XCTestCase {
         draft.name = "Remote"
         draft.sourceURL = "https://example.com/demo.conf"
 
-        let plan = try ModuleDraftPlanner.addPlan(
+        let created = try ModuleDraftPlanner.makeModule(
             from: draft,
             modules: [],
             localModuleDirectory: ""
         )
 
-        XCTAssertNil(plan.module.scriptHubSubscription)
-        XCTAssertNil(plan.module.initialSourceURL)
-        XCTAssertEqual(plan.module.updateSourceURL, draft.sourceURL)
-        XCTAssertEqual(plan.module.initialSource, .remote(.automatic))
+        XCTAssertNil(created.scriptHubSubscription)
+        XCTAssertNil(created.initialSourceURL)
+        XCTAssertEqual(created.updateSourceURL, draft.sourceURL)
+        XCTAssertEqual(created.initialSource, .remote(.automatic))
     }
 
     func testModuleDraftRelationshipPlannerUsesSubscriptionMetadataAndWarnsForDisabledDestination() throws {
@@ -257,23 +257,23 @@ final class ModuleDraftPlannerTests: XCTestCase {
         draft.storageLocation = .local
         draft.iconURL = " https://example.com/icon.png "
 
-        let plan = try ModuleDraftPlanner.addPlan(
+        let created = try ModuleDraftPlanner.makeModule(
             from: draft,
             modules: [],
             localModuleDirectory: root.path
         )
 
-        XCTAssertEqual(plan.module.name, "My Local Module")
-        XCTAssertEqual(plan.module.sourceURL, source)
-        XCTAssertEqual(plan.module.category, "#工具")
-        XCTAssertEqual(plan.module.outputFolder, "Converted")
-        XCTAssertEqual(plan.module.outputFileName, "Converted Copy.sgmodule")
-        XCTAssertEqual(plan.module.localStorageRelativePath, "Ads/My Module.sgmodule")
-        XCTAssertTrue(plan.module.preservesOutputFileName)
-        XCTAssertEqual(plan.module.storageLocation, .local)
-        XCTAssertEqual(plan.module.detectedSourceFormat, .surge)
-        XCTAssertEqual(plan.customIconURL, "https://example.com/icon.png")
-        XCTAssertEqual(plan.module.iconURL, "https://example.com/icon.png")
+        XCTAssertEqual(created.name, "My Local Module")
+        XCTAssertEqual(created.sourceURL, source)
+        XCTAssertEqual(created.category, "#工具")
+        XCTAssertEqual(created.outputFolder, "Converted")
+        XCTAssertEqual(created.outputFileName, "Converted Copy.sgmodule")
+        XCTAssertEqual(created.localStorageRelativePath, "Ads/My Module.sgmodule")
+        XCTAssertTrue(created.preservesOutputFileName)
+        XCTAssertEqual(created.storageLocation, .local)
+        XCTAssertEqual(created.detectedSourceFormat, .surge)
+        XCTAssertEqual(created.customIconURL, "https://example.com/icon.png")
+        XCTAssertEqual(created.iconURL, "https://example.com/icon.png")
     }
 
     func testModuleDraftPlannerRejectsDuplicateEffectiveSource() throws {
@@ -286,7 +286,7 @@ final class ModuleDraftPlannerTests: XCTestCase {
         draft.name = "Duplicate"
         draft.sourceURL = "https://example.com/modules/demo.sgmodule"
 
-        XCTAssertThrowsError(try ModuleDraftPlanner.addPlan(
+        XCTAssertThrowsError(try ModuleDraftPlanner.makeModule(
             from: draft,
             modules: [existing],
             localModuleDirectory: ""
@@ -320,7 +320,7 @@ final class ModuleDraftPlannerTests: XCTestCase {
         draft.sourceURL = alias.appending(path: "Tools/Demo.sgmodule").absoluteString
 
         for registered in registeredModules {
-            XCTAssertThrowsError(try ModuleDraftPlanner.addPlan(from: draft, modules: [registered], localModuleDirectory: modulesDirectory.path)) {
+            XCTAssertThrowsError(try ModuleDraftPlanner.makeModule(from: draft, modules: [registered], localModuleDirectory: modulesDirectory.path)) {
                 XCTAssertEqual($0.localizedDescription, RelayError.duplicateSourceURL.localizedDescription)
             }
             XCTAssertThrowsError(try ModuleDraftPlanner.updatePlan(id: edited.id, from: draft,
@@ -339,7 +339,7 @@ final class ModuleDraftPlannerTests: XCTestCase {
         var draft = ModuleDraft(module: edited)
         draft.sourceURL = "https://script.hub/file/_start_/https://example.com/demo.conf/_end_/Demo.sgmodule?type=qx-rewrite&target=surge-module"
 
-        XCTAssertThrowsError(try ModuleDraftPlanner.addPlan(from: draft, modules: [existing], localModuleDirectory: "")) {
+        XCTAssertThrowsError(try ModuleDraftPlanner.makeModule(from: draft, modules: [existing], localModuleDirectory: "")) {
             XCTAssertEqual($0.localizedDescription, RelayError.duplicateSourceURL.localizedDescription)
         }
         XCTAssertThrowsError(try ModuleDraftPlanner.updatePlan(id: edited.id, from: draft,

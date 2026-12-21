@@ -62,6 +62,7 @@ struct RelayModule: Identifiable, Codable, Hashable, Sendable {
     var lastError: String?
     var localOutputError: String?
     var pendingLocalOutputRetirements: [LocalOutputRetirement] = []
+    var observedLocalFilePath: String? = nil
 
     init(
         id: UUID = UUID(),
@@ -169,7 +170,7 @@ struct RelayModule: Identifiable, Codable, Hashable, Sendable {
         case createdAt, lastUpdatedAt, contentHash, sourceETag, sourceLastModified, sourceContentHash, sourceCheckedAt
         case refreshIntervalMinutes, lastRefreshAttemptAt, consecutiveFailureCount, nextRetryAt, serverRetryAfter, serverRetrySourceURL
         case conversionEngineRevision, overrideBaseHash, hasOverrideConflict, syncBaseHash, syncBaseScope, syncConflict, state, lastError, localOutputError
-        case pendingLocalOutputRetirements
+        case pendingLocalOutputRetirements, observedLocalFilePath
     }
 
     func encode(to encoder: Encoder) throws {
@@ -217,6 +218,7 @@ struct RelayModule: Identifiable, Codable, Hashable, Sendable {
         try container.encodeIfPresent(localOutputError, forKey: .localOutputError)
         try container.encodeIfPresent(lastError, forKey: .lastError)
         try container.encode(pendingLocalOutputRetirements, forKey: .pendingLocalOutputRetirements)
+        try container.encodeIfPresent(observedLocalFilePath, forKey: .observedLocalFilePath)
     }
 
     init(from decoder: Decoder) throws {
@@ -285,6 +287,7 @@ struct RelayModule: Identifiable, Codable, Hashable, Sendable {
         state = try container.decodeIfPresent(ModuleUpdateState.self, forKey: .state) ?? .never
         localOutputError = try container.decodeIfPresent(String.self, forKey: .localOutputError)
         pendingLocalOutputRetirements = try container.decodeIfPresent([LocalOutputRetirement].self, forKey: .pendingLocalOutputRetirements) ?? []
+        observedLocalFilePath = try container.decodeIfPresent(String.self, forKey: .observedLocalFilePath)
         lastError = try container.decodeIfPresent(String.self, forKey: .lastError)
     }
 

@@ -148,10 +148,12 @@ struct AppSettings: Codable, Equatable, Sendable {
     var managedEngineFileName = "Script-Hub-Relay.sgmodule"
     var automaticallyUpdateScriptHub = true
     var refreshIntervalMinutes = 60
-    var automaticallyUpdateOnLaunch = true
+    var automaticallyUpdateOnLaunch = false
     var automaticallyPublish = true
     /// 监听本地模块来源文件，磁盘内容变化后自动重新转换并发布。
     var watchesLocalModuleChanges = true
+    /// 本地模块文件在磁盘上被直接删除后自动同步移除（双目标模块仅取消本地存放）。
+    var syncsLocalModuleDeletions = true
     var launchAtLogin = false
     var github = GitHubSettings()
     var githubToken = ""
@@ -185,9 +187,10 @@ struct AppSettings: Codable, Equatable, Sendable {
         managedEngineFileName = try container.decodeIfPresent(String.self, forKey: .managedEngineFileName) ?? "Script-Hub-Relay.sgmodule"
         automaticallyUpdateScriptHub = try container.decodeIfPresent(Bool.self, forKey: .automaticallyUpdateScriptHub) ?? true
         refreshIntervalMinutes = try container.decodeIfPresent(Int.self, forKey: .refreshIntervalMinutes) ?? 60
-        automaticallyUpdateOnLaunch = try container.decodeIfPresent(Bool.self, forKey: .automaticallyUpdateOnLaunch) ?? true
+        automaticallyUpdateOnLaunch = try container.decodeIfPresent(Bool.self, forKey: .automaticallyUpdateOnLaunch) ?? false
         automaticallyPublish = try container.decodeIfPresent(Bool.self, forKey: .automaticallyPublish) ?? true
         watchesLocalModuleChanges = try container.decodeIfPresent(Bool.self, forKey: .watchesLocalModuleChanges) ?? true
+        syncsLocalModuleDeletions = try container.decodeIfPresent(Bool.self, forKey: .syncsLocalModuleDeletions) ?? true
         launchAtLogin = try container.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? false
         github = try container.decodeIfPresent(GitHubSettings.self, forKey: .github) ?? GitHubSettings()
         githubToken = try container.decodeIfPresent(String.self, forKey: .githubToken) ?? ""

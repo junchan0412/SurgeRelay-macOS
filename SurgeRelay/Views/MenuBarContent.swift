@@ -33,6 +33,10 @@ struct MenuBarContent: View {
 
         Divider()
 
+        Toggle("启动时更新模块", isOn: Binding(
+            get: { model.settings.automaticallyUpdateOnLaunch },
+            set: { model.setAutomaticallyUpdateOnLaunch($0) }
+        ))
         Toggle("自动发布", isOn: Binding(
             get: { model.settings.automaticallyPublish },
             set: { model.settings.automaticallyPublish = $0; model.saveSettings() }

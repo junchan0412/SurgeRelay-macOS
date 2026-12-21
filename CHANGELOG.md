@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.7.0
+
+- 启动自动更新控制与调度修复：新配置默认关闭“启动时更新模块”（`automaticallyUpdateOnLaunch`）；修复关闭该选项后定时刷新调度器在启动 1 秒后仍对过期模块立即触发 `updateAll(trigger: .scheduled)` 的绕过缺陷（改以本次启动为定时基线重新计时，并将调度启动后移至启动恢复与删除同步之后）；在“设置 → 通用 → 自动化”置顶展示该开关与说明，并在菜单栏同步提供快捷开关。
+- 本地文件外部删除同步：默认开启“同步本地文件删除”（`syncsLocalModuleDeletions`，可在“设置 → 通用 → 自动化”随时开关）。当已受管或已存在的本地模块文件在访达/客户端中被直接删除后，启动阶段与目录监听会优先对账并同步处理——仅本地模块自动从列表移除并清理缓存与发布清单，本地+GitHub 双目标模块自动取消本地存放并保留 GitHub 目标；内置根目录可读性检查与 `.icloud` 占位符检测以防外置盘未挂载或 iCloud 卸载引发误删；关闭自动删除同步时仅标记缺失并在详情页提供“从列表移除 / 取消本地存放”与“写入本地文件”操作，且更新完成后的自动输出刷新不再将外部删除的文件写回磁盘。
+- Web 管理 API 与模块校验增强：新增只读预检端点 `POST /api/modules/validate`，统一路由表与 `validateRoute` 前置校验（未知路径 404、错误方法 405 附 `Allow`、非法 UUID 400），将字段与枚举语义校验统一为 `422 Unprocessable Content` 并细化 `field` / `expected` / `hint` 及 `DecodingError` 映射；修复 Web 客户端错误多行引导拼接，精简 `ModuleDraft` / `ModuleDraftPlanner` / `ModuleCollectionSummary` 校验与摘要复用。
+- 验证：Release 配置 679 项 Swift 单元测试全部通过（2 项可选性能测试跳过），Web 资源与 DOM 回归测试、Release 签名打包、Sparkle EdDSA 验签与 appcast 校验通过。
+
 ## 3.6.0
 
 - 软件图标与品牌视觉重塑：全新设计深靛蓝至电光青渐变 macOS 圆角矩形应用图标（`AppIcon.appiconset`）、摘要图标（`SummaryIcon`）、单色矢量菜单栏模板图标（`MenuBarIcon`）以及全套 Web 管理端图标（`app-icon`、`brand-icon`、`apple-touch-icon`、`favicon`），移除旧版 `Surge Relay.icon` 资产。

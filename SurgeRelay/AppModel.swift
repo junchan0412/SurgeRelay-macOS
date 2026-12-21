@@ -114,6 +114,7 @@ final class AppModel {
     @ObservationIgnored var updatePreparationTask: Task<Void, Never>?
     @ObservationIgnored var foregroundWorkIdentifier = UUID()
     @ObservationIgnored var schedulerTask: Task<Void, Never>?
+    @ObservationIgnored var scheduledRefreshBaseline: Date?
     @ObservationIgnored var automaticUpdateTask: Task<Void, Never>?
     @ObservationIgnored var pendingAutomaticUpdateModuleIDs = Set<UUID>()
     @ObservationIgnored var pendingModuleSaveTask: Task<Void, Never>?
@@ -279,15 +280,21 @@ final class AppModel {
             startupRecoveryPending = false
             endWork(.restoringPreview)
             guard !Task.isCancelled, workspaceIsActive, !isWorkspaceTransitioning else { return }
+            scheduledRefreshBaseline = (!performLaunchRefresh || !settings.automaticallyUpdateOnLaunch) ? .now : nil
             applyWebServerSettings(persist: false)
             startNetworkRecoveryMonitor()
-            restartScheduler()
             guard !Task.isCancelled, workspaceIsActive else { return }
             await refreshModuleMetadataFromCache()
+            guard !Task.isCancelled, workspaceIsActive else { return }
+            // 在启动期任何自动更新之前先处理磁盘上已被直接删除的本地模块，
+            // 防止已删文件在启动更新或输出刷新中被自动写回恢复。
+            _ = await reconcileExternalLocalDeletions(reason: .launch)
             guard !Task.isCancelled, workspaceIsActive else { return }
             refreshLocalSourceWatching()
             if !performLaunchRefresh {
                 await syncChangedLocalSources(reason: .launch)
+                guard !Task.isCancelled, workspaceIsActive, !isWorkspaceTransitioning else { return }
+                restartScheduler()
                 return
             }
             let missingEngine = !(await engineStore.hasScript(named: "Rewrite-Parser.js"))
@@ -307,13 +314,15 @@ final class AppModel {
                 upstreamState: upstreamState
             ) {
                 await refreshScriptHub(showProgress: false)
-            } else if modules.contains(where: shouldUpdateModule) {
+            } else if settings.automaticallyUpdateOnLaunch, modules.contains(where: shouldUpdateModule) {
                 statusMessage = "模块仍在刷新周期内，无需重新加载"
             }
             // App 未运行期间发生的本地文件改动不会产生 FSEvents 通知，
             // 启动后补扫一次，避免手工编辑的模块一直停留在旧内容。
             guard !Task.isCancelled, workspaceIsActive else { return }
             await syncChangedLocalSources(reason: .launch)
+            guard !Task.isCancelled, workspaceIsActive, !isWorkspaceTransitioning else { return }
+            restartScheduler()
         }
     }
 

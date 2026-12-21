@@ -8,6 +8,7 @@ enum WebManagementAPI {
         }
 
         do {
+            try validateRoute(for: request)
             if !["/api/state", "/api/session", "/api/source/name", "/api/help"].contains(request.path) {
                 if let workspace = request.headers["x-relay-workspace"],
                    workspace.lowercased() != model.workspaceID.uuidString.lowercased() {
@@ -84,13 +85,20 @@ enum WebManagementAPI {
             case ("POST", "/api/modules"):
                 guard !model.isWorking else { throw PreviewContentSaveError.busy }
                 let mutation = try request.decodeBody(WebModuleMutation.self)
-                try model.addModule(from: mutation.draft(
+                let draft = try validatedModuleDraft(mutation.draft(
                     defaultStorageLocation: .preferredDefault(
                         publishToLocal: model.settings.publishToLocal
                     )
-                ))
+                ), model: model)
+                try model.addModule(from: draft)
                 try await model.flushPersistence()
                 return .json(ActionPayload(ok: true, message: model.statusMessage), status: 201, reason: "Created")
+            case ("POST", "/api/modules/validate"):
+                let mutation = try request.decodeBody(WebModuleMutation.self)
+                let draft = try validatedModuleDraft(mutation.draft(defaultStorageLocation: .preferredDefault(
+                    publishToLocal: model.settings.publishToLocal
+                )), model: model)
+                return .json(WebModuleValidationPayload(module: try model.prepareModule(from: draft)))
             case ("POST", "/api/source/name"):
                 let payload = try request.decodeBody(WebSourceNameRequest.self)
                 return .json(try await sourceNamePayload(for: payload.url))
@@ -125,11 +133,18 @@ enum WebManagementAPI {
         } catch let error as RelayError {
             let status = switch error {
             case .duplicateSourceURL: 409
+            case .moduleMissing: 404
+            case .noFilesToPublish: 422
             default: 400
             }
             return .error(status: status, message: error.localizedDescription, code: "RELAY_ERROR")
         } catch {
-            return .error(status: 400, message: error.localizedDescription, code: "BAD_REQUEST")
+            return .error(
+                status: 500,
+                message: "服务器无法完成请求。",
+                code: "INTERNAL_ERROR",
+                hint: "请稍后重试；若问题持续发生，请检查应用活动记录中的诊断信息。"
+            )
         }
     }
 
@@ -159,6 +174,20 @@ enum WebManagementAPI {
 
     static func previewETag(for content: String) -> String {
         "\"\(Data(content.utf8).sha256String)\""
+    }
+
+    private static func validatedModuleDraft(_ draft: ModuleDraft, model: AppModel) throws -> ModuleDraft {
+        if let issue = draft.validationIssue {
+            throw WebAPIError.invalidField(field: issue.field, message: issue.message)
+        }
+        if draft.storageTargets.contains(.local),
+           model.settings.localModuleDirectory(for: draft.outputFormat).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            throw WebAPIError.invalidField(
+                field: "storageTargets",
+                message: "已选择本地存放，但尚未设置该客户端的本地输出目录。请先选择目录，或改为仅存放到 GitHub。"
+            )
+        }
+        return draft
     }
 
     static func previewContentHash(fromIfMatch header: String?) throws -> String? {
@@ -206,7 +235,8 @@ enum WebManagementAPI {
             switch request.method {
             case "PUT":
                 let mutation = try request.decodeBody(WebModuleMutation.self)
-                try model.updateModule(id: id, from: mutation.draft(existing: module))
+                let draft = try validatedModuleDraft(mutation.draft(existing: module), model: model)
+                try model.updateModule(id: id, from: draft)
                 try await model.flushPersistence()
                 return .json(ActionPayload(ok: true, message: model.statusMessage))
             case "DELETE":
@@ -342,34 +372,73 @@ enum WebManagementAPI {
     private struct WebAPIHelpPayload: Encodable {
         let workspaceID: String
         let requiredWriteHeader: String
+        let jsonContentType: String
+        let errorResponseFields: [String]
         let endpoints: [WebAPIHelpEndpoint]
+    }
+
+    private static let apiRoutes: [(path: String, methods: Set<String>, summary: String)] = [
+        ("/api/help", ["GET"], "查看接口、方法与调用格式"),
+        ("/api/state", ["GET"], "读取工作区与模块状态"),
+        ("/api/session", ["POST"], "创建浏览器会话"),
+        ("/api/activity", ["GET"], "读取任务进度"),
+        ("/api/events", ["GET"], "订阅实时活动"),
+        ("/api/history", ["GET"], "读取更新历史"),
+        ("/api/publishing", ["GET"], "读取发布状态"),
+        ("/api/source/name", ["POST"], "从来源获取模块名称"),
+        ("/api/tools/convert", ["POST"], "转换规则或脚本"),
+        ("/api/activity/error/dismiss", ["POST"], "清除错误提示"),
+        ("/api/publish/preview", ["POST"], "预览发布并创建确认令牌"),
+        ("/api/publish", ["POST"], "执行已预览的发布"),
+        ("/api/update-all", ["POST"], "更新所有可更新模块"),
+        ("/api/cancel-work", ["POST"], "取消当前任务"),
+        ("/api/modules", ["POST"], "添加模块"),
+        ("/api/modules/validate", ["POST"], "预检模块配置，不写入或启动任务"),
+        ("/api/modules/:moduleID", ["PUT", "DELETE"], "编辑或删除模块"),
+        ("/api/modules/:moduleID/update", ["POST"], "更新模块"),
+        ("/api/modules/:moduleID/preview", ["GET", "PUT", "DELETE"], "读取、保存或还原模块预览"),
+        ("/api/modules/:moduleID/arguments", ["GET", "PUT", "DELETE"], "读取、修改或重置模块参数"),
+        ("/api/modules/:moduleID/icon", ["GET"], "读取模块图标"),
+        ("/api/modules/:moduleID/sync-conflict", ["GET", "POST"], "比较或解决同步冲突"),
+        ("/api/modules/:moduleID/override-conflict", ["POST"], "接受手动编辑覆盖冲突"),
+        ("/api/modules/:moduleID/versions", ["GET"], "列出模块版本"),
+        ("/api/modules/:moduleID/versions/:versionID", ["GET"], "比较模块版本"),
+        ("/api/modules/:moduleID/versions/:versionID/restore", ["POST"], "恢复已比较的模块版本"),
+        ("/api/module-saves/:saveID/retry", ["POST"], "重试排队保存"),
+        ("/api/module-saves/:saveID/cancel", ["POST"], "取消排队保存")
+    ]
+
+    private static func validateRoute(for request: WebHTTPRequest) throws {
+        let actual = request.path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        let route = apiRoutes.first { route in
+            let expected = route.path.split(separator: "/").map(String.init)
+            return actual.count == expected.count && zip(actual, expected).allSatisfy { component, pattern in
+                pattern.hasPrefix(":") || component == pattern
+            }
+        }
+        guard let route else { throw WebAPIError.unknownEndpoint(request.path) }
+        guard route.methods.contains(request.method) else {
+            throw WebAPIError.methodNotAllowed(allowed: route.methods.sorted())
+        }
+        let expected = route.path.split(separator: "/").map(String.init)
+        for (component, parameter) in zip(actual, expected) where parameter.hasPrefix(":") {
+            guard UUID(uuidString: component) != nil else {
+                throw WebAPIError.invalidUUID(field: String(parameter.dropFirst()), value: component)
+            }
+        }
     }
 
     private static func apiHelpPayload(workspaceID: String) -> WebAPIHelpPayload {
         WebAPIHelpPayload(
             workspaceID: workspaceID,
             requiredWriteHeader: "X-Relay-Workspace: \(workspaceID)",
-            endpoints: [
-                .init(method: "GET", path: "/api/help", summary: "查看所有 API 端点与必填请求头"),
-                .init(method: "GET", path: "/api/state", summary: "获取工作区状态、workspaceID 与模块列表"),
-                .init(method: "GET", path: "/api/activity", summary: "获取当前活动状态与任务进度"),
-                .init(method: "GET", path: "/api/history", summary: "获取更新历史记录"),
-                .init(method: "GET", path: "/api/publishing", summary: "获取发布配置与最近发布状态"),
-                .init(method: "POST", path: "/api/modules", summary: "添加模块（需 X-Relay-Workspace）"),
-                .init(method: "PUT", path: "/api/modules/:id", summary: "更新模块配置（需 X-Relay-Workspace）"),
-                .init(method: "DELETE", path: "/api/modules/:id", summary: "删除模块（需 X-Relay-Workspace）"),
-                .init(method: "POST", path: "/api/modules/:id/update", summary: "触发单个模块更新"),
-                .init(method: "GET", path: "/api/modules/:id/preview", summary: "读取模块预览内容并返回 ETag"),
-                .init(method: "PUT", path: "/api/modules/:id/preview", summary: "保存预览内容（建议携带 If-Match: <ETag>）"),
-                .init(method: "DELETE", path: "/api/modules/:id/preview", summary: "恢复预览内容为自动转换结果"),
-                .init(method: "GET", path: "/api/modules/:id/arguments", summary: "列出模块参数及当前值"),
-                .init(method: "PUT", path: "/api/modules/:id/arguments", summary: "修改单个模块参数"),
-                .init(method: "DELETE", path: "/api/modules/:id/arguments", summary: "重置模块全部参数"),
-                .init(method: "POST", path: "/api/update-all", summary: "触发全部模块更新"),
-                .init(method: "POST", path: "/api/publish/preview", summary: "生成发布预览与确认令牌"),
-                .init(method: "POST", path: "/api/publish", summary: "使用确认令牌执行发布"),
-                .init(method: "POST", path: "/api/tools/convert", summary: "调用规则/脚本转换工具")
-            ]
+            jsonContentType: "application/json",
+            errorResponseFields: ["code", "message", "field", "expected", "hint"],
+            endpoints: apiRoutes.flatMap { route in
+                route.methods.sorted().map { method in
+                    WebAPIHelpEndpoint(method: method, path: route.path, summary: route.summary)
+                }
+            }
         )
     }
 

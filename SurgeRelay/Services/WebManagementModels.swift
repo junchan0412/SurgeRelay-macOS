@@ -143,6 +143,26 @@ struct WebSourceNamePayload: Encodable {
     let name: String
 }
 
+struct WebModuleValidationPayload: Encodable {
+    let name: String
+    let sourceFormat: String
+    let outputFormat: String
+    let storageTargets: [String]
+    let outputFileName: String
+    let publishedRelativePath: String
+    let localStorageRelativePath: String?
+
+    init(module: RelayModule) {
+        name = module.name
+        sourceFormat = module.sourceFormat.rawValue
+        outputFormat = module.outputFormat.rawValue
+        storageTargets = module.storageTargets.map(\.rawValue).sorted()
+        outputFileName = module.outputFileName
+        publishedRelativePath = module.publishedRelativePath
+        localStorageRelativePath = module.localStorageRelativePath
+    }
+}
+
 struct WebArgumentMutation: Decodable {
     let key: String
     let value: String
@@ -240,7 +260,7 @@ struct WebModuleMutation: Decodable {
         if let storageTargets {
             let targets = Set(storageTargets.compactMap(ModuleStorageLocation.init(rawValue:)))
             guard !targets.isEmpty, targets.count == storageTargets.count else {
-                throw WebAPIError.invalidStorageLocation
+                throw WebAPIError.invalidStorageTargets
             }
             draft.storageTargets = targets
         }
@@ -278,6 +298,7 @@ enum WebAPIError: LocalizedError {
     case missingField(String)
     case typeMismatch(field: String, expected: String)
     case invalidUUID(field: String, value: String)
+    case invalidField(field: String, message: String)
     case invalidIfMatch
     case invalidFieldValue(field: String, expected: String)
     case invalidBody
@@ -285,6 +306,7 @@ enum WebAPIError: LocalizedError {
     case invalidFormat
     case invalidOutputFormat
     case invalidStorageLocation
+    case invalidStorageTargets
     case invalidSourceURL
 
     var status: Int {
@@ -292,6 +314,8 @@ enum WebAPIError: LocalizedError {
         case .moduleNotFound, .unknownEndpoint: 404
         case .methodNotAllowed: 405
         case .workspaceHeaderRequired, .workspaceMismatch: 412
+        case .invalidField, .invalidFieldValue, .invalidFormat, .invalidOutputFormat,
+             .invalidStorageLocation, .invalidStorageTargets, .invalidSourceURL: 422
         default: 400
         }
     }
@@ -309,6 +333,7 @@ enum WebAPIError: LocalizedError {
         case .missingField: "MISSING_FIELD"
         case .typeMismatch: "TYPE_MISMATCH"
         case .invalidUUID: "INVALID_UUID"
+        case .invalidField: "INVALID_FIELD_VALUE"
         case .invalidIfMatch: "INVALID_IF_MATCH"
         case .invalidFieldValue: "INVALID_FIELD_VALUE"
         case .invalidBody: "INVALID_BODY"
@@ -316,6 +341,7 @@ enum WebAPIError: LocalizedError {
         case .invalidFormat: "INVALID_FORMAT"
         case .invalidOutputFormat: "INVALID_OUTPUT_FORMAT"
         case .invalidStorageLocation: "INVALID_STORAGE_LOCATION"
+        case .invalidStorageTargets: "INVALID_STORAGE_TARGETS"
         case .invalidSourceURL: "INVALID_SOURCE_URL"
         }
     }
@@ -326,12 +352,14 @@ enum WebAPIError: LocalizedError {
         case .missingField(let name): name
         case .typeMismatch(let name, _): name
         case .invalidUUID(let name, _): name
+        case .invalidField(let name, _): name
         case .invalidIfMatch: "If-Match"
         case .invalidFieldValue(let name, _): name
         case .invalidArgument: "key"
         case .invalidFormat: "sourceFormat"
         case .invalidOutputFormat: "outputFormat"
         case .invalidStorageLocation: "storageLocation"
+        case .invalidStorageTargets: "storageTargets"
         case .invalidSourceURL: "url"
         default: nil
         }
@@ -349,6 +377,20 @@ enum WebAPIError: LocalizedError {
             "\"<64位小写十六进制SHA-256>\""
         case .invalidFieldValue(_, let expected):
             expected
+        case .invalidField:
+            nil
+        case .invalidFormat:
+            ModuleSourceFormat.allCases.map(\.rawValue).joined(separator: " | ")
+        case .invalidOutputFormat:
+            ModuleOutputFormat.allCases.map(\.rawValue).joined(separator: " | ")
+        case .invalidStorageLocation:
+            ModuleStorageLocation.allCases.map(\.rawValue).joined(separator: " | ")
+        case .invalidStorageTargets:
+            "非空字符串数组，仅可使用 local 和 gitHub"
+        case .invalidBody:
+            "UTF-8 文本"
+        case .invalidArgument:
+            "该模块当前暴露的 Script-Hub 参数键"
         default:
             nil
         }
@@ -382,6 +424,14 @@ enum WebAPIError: LocalizedError {
             "请输入完整的 http:// 或 https:// 远程模块地址。"
         case .methodNotAllowed(let allowed) where !allowed.isEmpty:
             "该路径仅支持：\(allowed.joined(separator: ", "))。"
+        case .invalidFieldValue(let field, _):
+            "请检查字段 \"\(field)\" 是否为对应枚举或允许的值。"
+        case .invalidField(let field, _):
+            "请修正字段 \"\(field)\" 后重试。"
+        case .invalidStorageTargets:
+            "请至少选择一个存放位置，例如 storageTargets: [\"local\"]。"
+        case .invalidFormat, .invalidOutputFormat, .invalidStorageLocation:
+            "请根据 expected 字段中的允许值修正请求并重试。"
         default:
             nil
         }
@@ -408,6 +458,7 @@ enum WebAPIError: LocalizedError {
         case .missingField(let name): "缺少必填字段：\(name)。"
         case .typeMismatch(let name, let expected): "字段 \"\(name)\" 类型错误，期望 \(expected)。"
         case .invalidUUID(let name, let value): "路径参数 \(name) 不是合法的 UUID：\"\(value)\"。"
+        case .invalidField(_, let message): message
         case .invalidIfMatch: "If-Match 请求头格式无效。"
         case .invalidFieldValue(let name, let expected): "字段 \"\(name)\" 取值无效，允许值：\(expected)。"
         case .invalidBody: "请求内容不是有效的 UTF-8 文本。"
@@ -416,6 +467,7 @@ enum WebAPIError: LocalizedError {
         case .invalidFormat: "来源格式无效。"
         case .invalidOutputFormat: "输出客户端无效。"
         case .invalidStorageLocation: "模块存放位置无效。"
+        case .invalidStorageTargets: "存放位置必须是非空的 local、gitHub 数组。"
         case .invalidSourceURL: "来源地址无效。"
         }
     }
@@ -435,8 +487,38 @@ enum WebAPIError: LocalizedError {
         case let .valueNotFound(_, context):
             return .missingField(formatPath(context.codingPath))
         case let .typeMismatch(type, context):
-            return .typeMismatch(field: formatPath(context.codingPath), expected: String(describing: type))
+            if context.codingPath.contains(where: { $0.stringValue == "storageTargets" }) {
+                return .invalidStorageTargets
+            }
+            let jsonType: String
+            switch type {
+            case is String.Type: jsonType = "字符串"
+            case is Bool.Type: jsonType = "布尔值"
+            case is Int.Type, is Int8.Type, is Int16.Type, is Int32.Type, is Int64.Type: jsonType = "整数"
+            case is Double.Type, is Float.Type: jsonType = "数字"
+            case is [String: Any].Type: jsonType = "JSON 对象"
+            case is [Any].Type: jsonType = "JSON 数组"
+            default: jsonType = "正确的 JSON 类型"
+            }
+            return .typeMismatch(field: formatPath(context.codingPath), expected: jsonType)
         case let .dataCorrupted(context):
+            let field = formatPath(context.codingPath)
+            if context.codingPath.contains(where: { $0.stringValue == "storageTargets" }) {
+                return .invalidStorageTargets
+            }
+            let key = context.codingPath.last(where: { $0.intValue == nil })?.stringValue
+            let values: [String]?
+            switch key {
+            case "sourceFormat": values = ModuleSourceFormat.allCases.map(\.rawValue)
+            case "outputFormat": values = ModuleOutputFormat.allCases.map(\.rawValue)
+            case "kind": values = ConversionToolKind.allCases.map(\.rawValue)
+            case "ruleOutputStyle": values = RuleOutputStyle.allCases.map(\.rawValue)
+            case "storageLocation": values = ModuleStorageLocation.allCases.map(\.rawValue)
+            default: values = nil
+            }
+            if let values {
+                return .invalidFieldValue(field: field, expected: values.joined(separator: " | "))
+            }
             return .invalidJSON(context.debugDescription)
         @unknown default:
             return .invalidJSON(error.localizedDescription)

@@ -24,27 +24,38 @@ enum ModuleRefreshPlanner {
         return [module.serverRetryAfter, shared].compactMap { $0 }.max()
     }
 
-    static func nextDueDate(for module: RelayModule, among modules: [RelayModule], globalIntervalMinutes: Int, now: Date = .now) -> Date? {
+    static func nextDueDate(for module: RelayModule, among modules: [RelayModule], globalIntervalMinutes: Int, now: Date = .now, launchDeferredAt: Date? = nil) -> Date? {
         let interval = module.refreshIntervalMinutes ?? globalIntervalMinutes
         guard interval > 0 else { return nil }
+        let intervalSeconds = TimeInterval(interval) * 60
         let base: Date
         if module.consecutiveFailureCount > 0, let retry = module.nextRetryAt {
-            base = retry
+            if let baseline = launchDeferredAt, (module.lastRefreshAttemptAt ?? .distantPast) <= baseline {
+                base = max(retry, baseline.addingTimeInterval(intervalSeconds))
+            } else {
+                base = retry
+            }
         } else {
             let lastCheck = module.lastRefreshAttemptAt ?? module.sourceCheckedAt ?? module.lastUpdatedAt ?? module.createdAt
-            base = lastCheck.addingTimeInterval(TimeInterval(interval) * 60)
+            let rawDue = lastCheck.addingTimeInterval(intervalSeconds)
+            if let baseline = launchDeferredAt, lastCheck <= baseline, rawDue <= baseline {
+                base = baseline.addingTimeInterval(intervalSeconds)
+            } else {
+                base = rawDue
+            }
         }
         return max(base, serverDeadline(for: module, among: modules) ?? .distantPast)
     }
 
     static func shouldRefresh(_ module: RelayModule, among modules: [RelayModule], trigger: ModuleRefreshTrigger,
-                              globalIntervalMinutes: Int, hasCache: Bool = true, now: Date = .now) -> Bool {
+                              globalIntervalMinutes: Int, hasCache: Bool = true, now: Date = .now, launchDeferredAt: Date? = nil) -> Bool {
         if let server = serverDeadline(for: module, among: modules), server > now { return false }
         if trigger == .manual { return true }
         if module.refreshIntervalMinutes == 0 { return false }
         if let retry = module.nextRetryAt, retry > now { return false }
         if trigger == .launch, module.lastUpdatedAt == nil || !hasCache { return true }
-        return nextDueDate(for: module, among: modules, globalIntervalMinutes: globalIntervalMinutes, now: now).map { $0 <= now } ?? false
+        let baseline = trigger == .scheduled ? launchDeferredAt : nil
+        return nextDueDate(for: module, among: modules, globalIntervalMinutes: globalIntervalMinutes, now: now, launchDeferredAt: baseline).map { $0 <= now } ?? false
     }
 
     static func clearFailureState(_ module: inout RelayModule) {

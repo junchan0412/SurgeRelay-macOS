@@ -327,6 +327,171 @@ final class LocalSourceSyncPlannerTests: XCTestCase {
     }
 
     @MainActor
+    func testExternalDeletionSyncRemovesLocalOnlyAndUnlinksDualTargetWithoutRestoring() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = localSyncModel(root: root)
+        defer { model.persistenceFeedbackTask?.cancel() }
+        model.settings.publishToLocal = true
+        model.settings.syncsLocalModuleDeletions = true
+
+        var localOnly = module(name: "LocalOnly", sourceURL: "https://example.com/LocalOnly.sgmodule")
+        localOnly.storageTargets = [.local]
+        var dualTarget = module(name: "DualTarget", sourceURL: "https://example.com/DualTarget.sgmodule")
+        dualTarget.storageTargets = [.local, .gitHub]
+        var neverWritten = module(name: "NeverWritten", sourceURL: "https://example.com/NeverWritten.sgmodule")
+        neverWritten.storageTargets = [.local]
+        model.modules = [localOnly, dualTarget, neverWritten]
+
+        let localDir = root.appending(path: "Local", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: localDir, withIntermediateDirectories: true)
+        for item in [localOnly, dualTarget] {
+            try await model.fileStore.commitConversion(
+                ConversionResult(content: "#!name=\(item.name)\n[Rule]\nFINAL,DIRECT\n", requestURL: URL(string: item.sourceURL)!),
+                id: item.id
+            )
+        }
+        let published = await model.refreshModuleOutputs(moduleIDs: [localOnly.id, dualTarget.id], schedulesAutomaticPublish: false)
+        XCTAssertTrue(published)
+
+        let localOnlyFile = localDir.appending(path: localOnly.publishedRelativePath)
+        let dualTargetFile = localDir.appending(path: dualTarget.publishedRelativePath)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: localOnlyFile.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dualTargetFile.path))
+
+        // Delete both files externally on disk.
+        try FileManager.default.removeItem(at: localOnlyFile)
+        try FileManager.default.removeItem(at: dualTargetFile)
+
+        let handled = await model.reconcileExternalLocalDeletions(reason: .launch)
+
+        XCTAssertEqual(handled, [localOnly.id, dualTarget.id])
+        XCTAssertFalse(model.modules.contains(where: { $0.id == localOnly.id }))
+        XCTAssertTrue(model.modules.contains(where: { $0.id == neverWritten.id }))
+        let updatedDual = try XCTUnwrap(model.modules.first(where: { $0.id == dualTarget.id }))
+        XCTAssertEqual(updatedDual.storageTargets, [.gitHub])
+        XCTAssertNil(updatedDual.localStorageRelativePath)
+        XCTAssertNil(updatedDual.observedLocalFilePath)
+        XCTAssertNil(updatedDual.localOutputError)
+        let hasLocalOnlyCache = await model.fileStore.hasComponent(id: localOnly.id)
+        let hasDualTargetCache = await model.fileStore.hasComponent(id: dualTarget.id)
+        XCTAssertFalse(hasLocalOnlyCache)
+        XCTAssertTrue(hasDualTargetCache)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: localOnlyFile.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dualTargetFile.path))
+        XCTAssertTrue(model.settings.localPublishedFilePaths.isEmpty)
+        XCTAssertGreaterThanOrEqual(model.updateHistory.count, 2)
+    }
+
+    @MainActor
+    func testExternalDeletionSyncProtectsICloudPlaceholdersAndUnmountedRoots() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = localSyncModel(root: root)
+        defer { model.persistenceFeedbackTask?.cancel() }
+        model.settings.publishToLocal = true
+        model.settings.syncsLocalModuleDeletions = true
+
+        var offloaded = module(name: "Offloaded", sourceURL: "https://example.com/Offloaded.sgmodule")
+        offloaded.storageTargets = [.local]
+        model.modules = [offloaded]
+        let localDir = root.appending(path: "Local", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: localDir, withIntermediateDirectories: true)
+        try await model.fileStore.commitConversion(
+            ConversionResult(content: "#!name=Offloaded\n[Rule]\nFINAL,DIRECT\n", requestURL: URL(string: offloaded.sourceURL)!),
+            id: offloaded.id
+        )
+        _ = await model.refreshModuleOutputs(moduleIDs: [offloaded.id], schedulesAutomaticPublish: false)
+
+        let file = localDir.appending(path: offloaded.publishedRelativePath)
+        try FileManager.default.removeItem(at: file)
+        let placeholder = localDir.appending(path: ".\(file.lastPathComponent).icloud")
+        try Data("icloud-placeholder".utf8).write(to: placeholder)
+
+        // iCloud evicted placeholder present -> must NOT delete module.
+        let iCloudHandled = await model.reconcileExternalLocalDeletions(reason: .launch)
+        XCTAssertTrue(iCloudHandled.isEmpty)
+        XCTAssertEqual(model.modules.map(\.id), [offloaded.id])
+
+        // Root directory missing/unmounted -> must NOT delete module even without placeholder.
+        try FileManager.default.removeItem(at: localDir)
+        let missingRootHandled = await model.reconcileExternalLocalDeletions(reason: .launch)
+        XCTAssertTrue(missingRootHandled.isEmpty)
+        XCTAssertEqual(model.modules.map(\.id), [offloaded.id])
+    }
+
+    @MainActor
+    func testDisabledDeletionSyncPreventsAutomaticRestoreUntilExplicitWrite() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = localSyncModel(root: root)
+        defer { model.persistenceFeedbackTask?.cancel() }
+        model.settings.publishToLocal = true
+        model.settings.syncsLocalModuleDeletions = false
+
+        var item = module(name: "KeepMarked", sourceURL: "https://example.com/KeepMarked.sgmodule")
+        item.storageTargets = [.local]
+        model.modules = [item]
+        let localDir = root.appending(path: "Local", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: localDir, withIntermediateDirectories: true)
+        try await model.fileStore.commitConversion(
+            ConversionResult(content: "#!name=KeepMarked\n[Rule]\nFINAL,DIRECT\n", requestURL: URL(string: item.sourceURL)!),
+            id: item.id
+        )
+        _ = await model.refreshModuleOutputs(moduleIDs: [item.id], schedulesAutomaticPublish: false)
+        let file = localDir.appending(path: item.publishedRelativePath)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+
+        try FileManager.default.removeItem(at: file)
+
+        // Automatic output refresh after updates must NOT recreate the externally deleted file.
+        _ = await model.refreshModuleOutputs(
+            moduleIDs: [item.id],
+            schedulesAutomaticPublish: false,
+            allowsRecreatingMissingLocal: false
+        )
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertEqual(model.modules.map(\.id), [item.id])
+        XCTAssertTrue(model.modules[0].localOutputError?.contains("已被外部删除") == true)
+
+        // Explicit user action can still restore the local file on demand.
+        try await model.writeLocalModuleOutput(moduleID: item.id)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertNil(model.modules[0].localOutputError)
+    }
+
+    @MainActor
+    func testSelfAuthoredLocalModuleDeletionSyncsAndMatchesSymlinkedChangedPaths() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let realDir = root.appending(path: "RealLocal", directoryHint: .isDirectory)
+        let linkDir = root.appending(path: "LinkLocal", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: realDir, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: linkDir, withDestinationURL: realDir)
+
+        let model = localSyncModel(root: root)
+        defer { model.persistenceFeedbackTask?.cancel() }
+        model.settings.setLocalStorage(ClientLocalStorage(isEnabled: true, directory: linkDir.path), for: .surge)
+        model.settings.syncsLocalModuleDeletions = true
+
+        let file = linkDir.appending(path: "SelfAuthored.sgmodule")
+        let data = Data("#!name=SelfAuthored\n[Rule]\nFINAL,DIRECT\n".utf8)
+        try data.write(to: file)
+        var item = module(name: "SelfAuthored", sourceURL: file.absoluteString, sourceContentHash: data.sha256String)
+        item.storageTargets = [.local]
+        item.observedLocalFilePath = LocalSourceSyncPlanner.canonicalDirectoryPath(file.path)
+        model.modules = [item]
+
+        try FileManager.default.removeItem(at: file)
+        let canonicalParent = LocalSourceSyncPlanner.canonicalDirectoryPath(realDir.path)
+        XCTAssertTrue(LocalSourceSyncPlanner.includesFile(file, changedPaths: [canonicalParent]))
+
+        let handled = await model.reconcileExternalLocalDeletions(reason: .fileSystemEvent, changedPaths: [canonicalParent])
+        XCTAssertEqual(handled, [item.id])
+        XCTAssertTrue(model.modules.isEmpty)
+    }
+
+    @MainActor
     private func localSyncModel(root: URL) -> AppModel {
         let context = WorkspaceContext(id: UUID(), name: "Local sync", configurationDirectory: root.appending(path: "Config"),
             cacheDirectory: root.appending(path: "Cache"), allowsLegacyFallback: false)
@@ -336,6 +501,7 @@ final class LocalSourceSyncPlannerTests: XCTestCase {
         model.settings.publishToGitHub = false
         model.settings.automaticallyPublish = false
         model.settings.watchesLocalModuleChanges = false
+        model.settings.syncsLocalModuleDeletions = false
         return model
     }
 }

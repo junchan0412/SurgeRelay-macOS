@@ -7,6 +7,7 @@ struct PublishingSection: View {
     @Binding var isPreparingLocalAdoption: Bool
 
     var onWriteLocalOutput: () -> Void
+    var onSyncMissingDeletion: () -> Void
     var onPrepareLocalAdoption: () -> Void
     var onRevealInFinder: () -> Void
 
@@ -63,6 +64,16 @@ struct PublishingSection: View {
                                 .controlSize(.small)
                                 .disabled(model.isWorking || !model.settings.isLocalPublishingEnabled(for: module.outputFormat))
                                 .accessibilityIdentifier("module-detail.write-local-file")
+                            Button(
+                                module.hasGitHubStorageTarget ? "取消本地存放" : "从列表移除",
+                                systemImage: module.hasGitHubStorageTarget ? "folder.badge.minus" : "trash",
+                                role: .destructive,
+                                action: onSyncMissingDeletion
+                            )
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(model.isWorking)
+                            .accessibilityIdentifier("module-detail.sync-missing-local-file")
                         }
                         if let output = currentLocalOutput, output.state == .present,
                            output.canAdopt, module.hasRemoteUpdateSource {

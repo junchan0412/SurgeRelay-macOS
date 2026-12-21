@@ -63,9 +63,13 @@
         let payload = null;
         try {
           payload = await response.json();
-          if (payload?.message) {
-            message = payload.message;
-          }
+          const guidance = [
+            payload?.message,
+            payload?.field ? `字段：${payload.field}` : null,
+            payload?.expected ? `期望：${payload.expected}` : null,
+            payload?.hint && payload.hint !== payload?.message ? payload.hint : null
+          ].filter(Boolean);
+          if (guidance.length) message = guidance.join('\n');
         } catch (_) {}
         const error = new Error(message);
         error.status = response.status;

@@ -973,9 +973,14 @@ final class RelayRuntimeTests: XCTestCase {
         model.beginWork(.savingPreview)
         defer { model.endWork(.savingPreview) }
         let base = "/api/modules/\(module.id)"
-        for (method, path) in [("PUT", base), ("DELETE", base), ("PUT", base + "/arguments"), ("DELETE", base + "/arguments"), ("POST", base + "/enabled"), ("POST", base + "/override-conflict"), ("POST", "/api/modules")] {
+        for (method, path, expectedStatus) in [
+            ("PUT", base, 409), ("DELETE", base, 409),
+            ("PUT", base + "/arguments", 409), ("DELETE", base + "/arguments", 409),
+            ("POST", base + "/enabled", 404), ("POST", base + "/override-conflict", 409),
+            ("POST", "/api/modules", 409)
+        ] {
             let response = await WebManagementAPI.response(for: previewRequest(method, path: path, content: "{}"), model: model)
-            XCTAssertEqual(response.status, 409, "\(method) \(path) must reject a busy mutation")
+            XCTAssertEqual(response.status, expectedStatus, "\(method) \(path) must be rejected by route validation before model mutation")
         }
         XCTAssertEqual(model.modules, [module])
     }

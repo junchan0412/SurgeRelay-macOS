@@ -9,6 +9,10 @@ extension AppModel {
             statusMessage = admission.message
             return
         }
+        if settings.syncsLocalModuleDeletions {
+            _ = await reconcileExternalLocalDeletions(reason: .fileSystemEvent, moduleIDs: moduleIDs)
+            guard !Task.isCancelled, workspaceIsActive, !isWorkspaceTransitioning, updateAdmission.isAccepted else { return }
+        }
         let candidates = ModuleRefreshPlanner.updateableModules(
             in: modules
         ).filter { module in moduleIDs.map { $0.contains(module.id) } ?? true }
@@ -19,7 +23,8 @@ extension AppModel {
         for module in candidates {
             let hasCache = trigger == .launch ? await fileStore.hasComponent(id: module.id) : true
             if ModuleRefreshPlanner.shouldRefresh(module, among: cooldowns, trigger: trigger,
-                                                  globalIntervalMinutes: settings.refreshIntervalMinutes, hasCache: hasCache, now: now) {
+                                                  globalIntervalMinutes: settings.refreshIntervalMinutes, hasCache: hasCache, now: now,
+                                                  launchDeferredAt: scheduledRefreshBaseline) {
                 updateModules.append(module)
             }
         }

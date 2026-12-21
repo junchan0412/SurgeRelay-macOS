@@ -115,4 +115,74 @@ final class ModuleRefreshPlannerTests: XCTestCase {
         XCTAssertTrue(neverUpdatedShouldUpdate)
         XCTAssertTrue(oldModuleShouldUpdate)
     }
+
+    func testLaunchDeferralPreventsImmediateScheduledRefreshForOverdueModules() {
+        let launch = Date(timeIntervalSince1970: 50_000)
+        let overdue = RelayModule(
+            name: "Overdue",
+            sourceURL: "https://example.com/overdue.sgmodule",
+            outputFileName: "Overdue",
+            lastUpdatedAt: launch.addingTimeInterval(-7_200),
+            lastRefreshAttemptAt: launch.addingTimeInterval(-7_200)
+        )
+        let recent = RelayModule(
+            name: "Recent",
+            sourceURL: "https://example.com/recent.sgmodule",
+            outputFileName: "Recent",
+            lastUpdatedAt: launch.addingTimeInterval(-1_200),
+            lastRefreshAttemptAt: launch.addingTimeInterval(-1_200)
+        )
+        let fastOverdue = RelayModule(
+            name: "Fast",
+            sourceURL: "https://example.com/fast.sgmodule",
+            outputFileName: "Fast",
+            lastUpdatedAt: launch.addingTimeInterval(-7_200),
+            refreshIntervalMinutes: 15,
+            lastRefreshAttemptAt: launch.addingTimeInterval(-7_200)
+        )
+        var failedBeforeLaunch = RelayModule(
+            name: "FailedBeforeLaunch",
+            sourceURL: "https://example.com/failed.sgmodule",
+            outputFileName: "FailedBeforeLaunch",
+            lastRefreshAttemptAt: launch.addingTimeInterval(-30)
+        )
+        ModuleRefreshPlanner.recordFailure(&failedBeforeLaunch, now: launch.addingTimeInterval(-30))
+        let modules = [overdue, recent, fastOverdue, failedBeforeLaunch]
+
+        // At launch, none of the pre-launch overdue or failed modules should fire via scheduled refresh.
+        XCTAssertEqual(
+            ModuleRefreshPlanner.nextDueDate(for: overdue, among: modules, globalIntervalMinutes: 60, now: launch, launchDeferredAt: launch),
+            launch.addingTimeInterval(3_600)
+        )
+        XCTAssertEqual(
+            ModuleRefreshPlanner.nextDueDate(for: recent, among: modules, globalIntervalMinutes: 60, now: launch, launchDeferredAt: launch),
+            launch.addingTimeInterval(2_400)
+        )
+        XCTAssertEqual(
+            ModuleRefreshPlanner.nextDueDate(for: fastOverdue, among: modules, globalIntervalMinutes: 60, now: launch, launchDeferredAt: launch),
+            launch.addingTimeInterval(900)
+        )
+        XCTAssertEqual(
+            ModuleRefreshPlanner.nextDueDate(for: failedBeforeLaunch, among: modules, globalIntervalMinutes: 60, now: launch, launchDeferredAt: launch),
+            launch.addingTimeInterval(3_600)
+        )
+        for module in modules {
+            XCTAssertFalse(ModuleRefreshPlanner.shouldRefresh(module, among: modules, trigger: .scheduled, globalIntervalMinutes: 60, now: launch, launchDeferredAt: launch))
+            XCTAssertTrue(ModuleRefreshPlanner.shouldRefresh(module, among: modules, trigger: .manual, globalIntervalMinutes: 60, now: launch, launchDeferredAt: launch))
+        }
+
+        // At launch + 15m, only the 15-minute module is due; the 60-minute overdue module stays deferred.
+        let at15m = launch.addingTimeInterval(900)
+        XCTAssertTrue(ModuleRefreshPlanner.shouldRefresh(fastOverdue, among: modules, trigger: .scheduled, globalIntervalMinutes: 60, now: at15m, launchDeferredAt: launch))
+        XCTAssertFalse(ModuleRefreshPlanner.shouldRefresh(overdue, among: modules, trigger: .scheduled, globalIntervalMinutes: 60, now: at15m, launchDeferredAt: launch))
+
+        // A failure occurring after launch retries on its normal backoff without deferral.
+        var failedAfterLaunch = overdue
+        failedAfterLaunch.lastRefreshAttemptAt = launch.addingTimeInterval(300)
+        ModuleRefreshPlanner.recordFailure(&failedAfterLaunch, now: launch.addingTimeInterval(300))
+        XCTAssertEqual(
+            ModuleRefreshPlanner.nextDueDate(for: failedAfterLaunch, among: [failedAfterLaunch], globalIntervalMinutes: 60, now: launch.addingTimeInterval(300), launchDeferredAt: launch),
+            launch.addingTimeInterval(360)
+        )
+    }
 }

@@ -176,6 +176,7 @@ struct WebHTTPResponse: Sendable {
         case 405: "Method Not Allowed"
         case 409: "Conflict"
         case 412: "Precondition Failed"
+        case 422: "Unprocessable Content"
         case 429: "Too Many Requests"
         default: "Internal Server Error"
         }

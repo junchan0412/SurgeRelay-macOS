@@ -20,20 +20,12 @@ struct ModuleEditorView: View {
         return draft.outputFormat.isNativeOutput(for: url, sourceFormat: draft.sourceFormat)
     }
 
-    private var customIconPreviewURL: URL? {
-        let value = draft.iconURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: value),
-              ["http", "https"].contains(url.scheme?.lowercased()),
-              url.host?.isEmpty == false else { return nil }
-        return url
+    private var customIconInputIsInvalid: Bool {
+        draft.normalizedCustomIconURL != nil && draft.customIconPreviewURL == nil
     }
 
     private var hasCustomIconInput: Bool {
-        !draft.iconURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private var customIconInputIsInvalid: Bool {
-        hasCustomIconInput && customIconPreviewURL == nil
+        draft.normalizedCustomIconURL != nil
     }
 
     private var iconURLHint: String {
@@ -160,7 +152,7 @@ struct ModuleEditorView: View {
     }
 
     private var displayedIconPreviewURL: URL? {
-        if let customIconPreviewURL { return customIconPreviewURL }
+        if let customIconPreviewURL = draft.customIconPreviewURL { return customIconPreviewURL }
         guard !hasCustomIconInput else { return nil }
         return module?.iconURL.flatMap(URL.init(string:))
     }

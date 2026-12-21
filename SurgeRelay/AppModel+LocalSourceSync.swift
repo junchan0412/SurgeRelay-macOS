@@ -15,7 +15,7 @@ extension AppModel {
     /// 按当前模块与设置重建本地来源监听。监听集合没有变化时保持现有事件流。
     func refreshLocalSourceWatching() {
         guard workspaceIsActive, !isWorkspaceTransitioning, !startupRecoveryPending, !startupRecoveryFailed, !AppRuntimeOptions.isUIQAMode else { return }
-        guard settings.watchesLocalModuleChanges else {
+        guard settings.watchesLocalModuleChanges || settings.syncsLocalModuleDeletions else {
             stopLocalSourceWatching()
             return
         }
@@ -55,8 +55,21 @@ extension AppModel {
             statusMessage = "已开启本地模块改动自动同步"
             Task { await syncChangedLocalSources(reason: .manual) }
         } else {
-            stopLocalSourceWatching()
+            refreshLocalSourceWatching()
             statusMessage = "已关闭本地模块改动自动同步"
+        }
+    }
+
+    func setSyncsLocalModuleDeletions(_ enabled: Bool) {
+        guard settings.syncsLocalModuleDeletions != enabled else { return }
+        settings.syncsLocalModuleDeletions = enabled
+        saveSettings()
+        refreshLocalSourceWatching()
+        if enabled {
+            statusMessage = "已开启本地文件删除自动同步"
+            Task { await syncChangedLocalSources(reason: .manual) }
+        } else {
+            statusMessage = "已关闭本地文件删除自动同步（外部删除后仅标记缺失，不会自动恢复）"
         }
     }
 
@@ -88,9 +101,188 @@ extension AppModel {
         }
     }
 
+    /// 同步磁盘上已被外部删除的本地模块文件：开启自动同步时移除仅本地模块或取消双目标的本地存放；关闭时仅标记缺失且不再自动恢复。
+    @discardableResult
+    func reconcileExternalLocalDeletions(
+        reason: LocalSourceSyncReason,
+        changedPaths: Set<String>? = nil,
+        moduleIDs: Set<UUID>? = nil
+    ) async -> Set<UUID> {
+        guard workspaceIsActive, !isWorkspaceTransitioning, !isWorking else { return [] }
+        let snapshotModules = modules
+        let snapshotSettings = settings
+        let snapshotGeneration = localChangeGeneration
+        let deletions = await Task.detached(priority: .utility) {
+            LocalSourceSyncPlanner.externalDeletions(
+                modules: snapshotModules,
+                settings: snapshotSettings,
+                changedPaths: changedPaths,
+                moduleIDs: moduleIDs
+            )
+        }.value
+        guard !deletions.isEmpty,
+              !Task.isCancelled,
+              workspaceIsActive,
+              !isWorkspaceTransitioning,
+              !isWorking,
+              localChangeGeneration == snapshotGeneration else {
+            return []
+        }
+
+        if !settings.syncsLocalModuleDeletions {
+            var affected = Set<UUID>()
+            var metadataChanged = false
+            for deletion in deletions {
+                guard let index = modules.firstIndex(where: { $0.id == deletion.moduleID }) else { continue }
+                affected.insert(deletion.moduleID)
+                if deletion.isSelfAuthoredSource {
+                    let message = "本地来源文件已缺失：\(deletion.deletedPath)"
+                    if modules[index].lastError != message || modules[index].state != .failed {
+                        modules[index].state = .failed
+                        modules[index].lastError = message
+                        metadataChanged = true
+                    }
+                } else {
+                    let message = "本地模块文件已被外部删除（未自动恢复）：\(deletion.deletedPath)"
+                    if modules[index].localOutputError != message {
+                        modules[index].localOutputError = message
+                        metadataChanged = true
+                    }
+                }
+            }
+            if metadataChanged {
+                do { try persistModules(); try await flushPersistence() }
+                catch { presentedError = "保存本地文件缺失状态失败：\(error.localizedDescription)" }
+            }
+            if !affected.isEmpty, reason != .fileSystemEvent || statusMessage == "准备就绪" {
+                statusMessage = "\(affected.count) 个本地模块文件已被外部删除，未自动恢复"
+            }
+            return affected
+        }
+
+        beginWork(.savingPreview)
+        workActivity.title = "同步本地文件删除"
+        defer { endWork(.savingPreview) }
+        registerLocalChange()
+
+        var handled = Set<UUID>()
+        var removedCount = 0
+        var unlinkedCount = 0
+        var firstModuleName: String?
+        var historyEntries: [UpdateHistoryEntry] = []
+        var settingsChanged = false
+
+        for deletion in deletions {
+            guard let index = modules.firstIndex(where: { $0.id == deletion.moduleID }) else { continue }
+            let module = modules[index]
+            guard module.outputFormat == deletion.outputFormat,
+                  LocalSourcePathResolver.pathIdentity(module.publishedRelativePath)
+                    == LocalSourcePathResolver.pathIdentity(deletion.relativePath) else {
+                continue
+            }
+            let relativeIdentity = LocalSourcePathResolver.pathIdentity(deletion.relativePath)
+            var storage = settings.localStorage(for: deletion.outputFormat)
+            let updatedPaths = storage.publishedFilePaths.filter {
+                LocalSourcePathResolver.pathIdentity($0) != relativeIdentity
+            }
+            if updatedPaths != storage.publishedFilePaths {
+                storage.publishedFilePaths = updatedPaths
+                settings.setLocalStorage(storage, for: deletion.outputFormat)
+                settingsChanged = true
+            }
+
+            switch deletion.action {
+            case .removeModule:
+                if deletion.isSelfAuthoredSource,
+                   module.hasLocalStorageTarget,
+                   storage.isEnabled,
+                   !storage.directory.isEmpty,
+                   let outputURL = LocalSourcePathResolver.fileURL(
+                    relativePath: deletion.relativePath,
+                    rootDirectoryPath: storage.directory
+                   ),
+                   LocalSourcePathResolver.pathIdentity(LocalSourceSyncPlanner.canonicalDirectoryPath(outputURL.standardizedFileURL.path))
+                    != LocalSourcePathResolver.pathIdentity(LocalSourceSyncPlanner.canonicalDirectoryPath(deletion.deletedPath)),
+                   LocalSourceSyncPlanner.diskItemExists(at: outputURL) {
+                    let protected = Set(localProtectedSourcePaths(targetDirectory: storage.directory, outputFormat: deletion.outputFormat)
+                        .map(LocalSourcePathResolver.pathIdentity))
+                    if !protected.contains(relativeIdentity) {
+                        try? await fileStore.removePublishedFile(relativePath: deletion.relativePath, rootDirectoryPath: storage.directory)
+                    }
+                }
+                modules.remove(at: index)
+                modulePreviewDrafts.removeValue(forKey: deletion.moduleID)
+                try? await fileStore.removeComponent(id: deletion.moduleID)
+                try? await fileStore.removeAssets(id: deletion.moduleID)
+                try? await iconStore.removeIcon(for: deletion.moduleID)
+                if selectedModuleID == deletion.moduleID {
+                    selectedModuleID = modules.first?.id ?? Self.overviewSelectionID
+                }
+                removedCount += 1
+                firstModuleName = firstModuleName ?? module.name
+                historyEntries.append(UpdateHistoryEntry(
+                    moduleID: module.id,
+                    moduleName: module.name,
+                    outcome: .updated,
+                    duration: 0,
+                    message: "检测到本地模块文件已从磁盘删除，已同步移除模块（\(deletion.deletedPath)）"
+                ))
+            case .removeLocalTarget:
+                modules[index].storageTargets.remove(.local)
+                modules[index].localStorageRelativePath = nil
+                modules[index].observedLocalFilePath = nil
+                modules[index].localOutputError = nil
+                modules[index].pendingLocalOutputRetirements = []
+                modules[index].syncConflict = nil
+                unlinkedCount += 1
+                firstModuleName = firstModuleName ?? module.name
+                historyEntries.append(UpdateHistoryEntry(
+                    moduleID: module.id,
+                    moduleName: module.name,
+                    outcome: .updated,
+                    duration: 0,
+                    message: "检测到本地模块文件已从磁盘删除，已同步取消本地存放并保留 GitHub 目标（\(deletion.deletedPath)）"
+                ))
+            }
+            handled.insert(deletion.moduleID)
+        }
+
+        guard !handled.isEmpty else { return [] }
+        invalidateModuleSummaryCache()
+        if settingsChanged { saveSettings() }
+        recordHistory(historyEntries)
+        do {
+            try persistModules()
+            try await flushPersistence()
+        } catch {
+            presentedError = "保存本地删除同步结果失败：\(error.localizedDescription)"
+        }
+        refreshLocalSourceWatching()
+        restartScheduler()
+        statusMessage = LocalSourceSyncPlanner.deletionSyncStatus(
+            removedCount: removedCount,
+            unlinkedCount: unlinkedCount,
+            firstModuleName: firstModuleName
+        )
+        return handled
+    }
+
     /// 同步本地来源与输出文件的磁盘改动，保留转换缓存和本地编辑。
     func syncChangedLocalSources(reason: LocalSourceSyncReason, changedPaths: Set<String>? = nil) async {
-        guard workspaceIsActive, !isWorkspaceTransitioning, reason == .manual || !AppRuntimeOptions.isUIQAMode, settings.watchesLocalModuleChanges else { return }
+        guard workspaceIsActive,
+              !isWorkspaceTransitioning,
+              reason == .manual || !AppRuntimeOptions.isUIQAMode,
+              settings.watchesLocalModuleChanges || settings.syncsLocalModuleDeletions else {
+            return
+        }
+        guard !isWorking else { return retryLocalSourceSync(reason: reason, changedPaths: changedPaths) }
+        let deletionChanges = await reconcileExternalLocalDeletions(reason: reason, changedPaths: changedPaths)
+        guard settings.watchesLocalModuleChanges else {
+            if reason == .manual, deletionChanges.isEmpty {
+                statusMessage = LocalSourceSyncPlanner.detectedStatus(changedCount: 0, firstModuleName: nil)
+            }
+            return
+        }
         guard !isWorking else { return retryLocalSourceSync(reason: reason, changedPaths: changedPaths) }
         let outputChanges = await syncChangedLocalOutputs(reason: reason, changedPaths: changedPaths)
         let sourceFiles = LocalSourceSyncPlanner.sourceFiles(in: modules, includesManualOnly: reason == .manual).filter { source in
@@ -130,7 +322,7 @@ extension AppModel {
         guard !changed.isEmpty else {
             if missingCount > 0 {
                 statusMessage = "\(missingCount) 个本地来源文件已缺失，缓存已保留"
-            } else if reason == .manual, outputChanges.isEmpty {
+            } else if reason == .manual, outputChanges.isEmpty, deletionChanges.isEmpty {
                 statusMessage = LocalSourceSyncPlanner.detectedStatus(
                     changedCount: 0,
                     firstModuleName: nil
@@ -171,15 +363,27 @@ extension AppModel {
             if let changedPaths, !changedPaths.isEmpty, !LocalSourceSyncPlanner.includesFile(url, changedPaths: changedPaths) { continue }
             do {
                 guard FileManager.default.fileExists(atPath: url.path) else {
+                    if let index = modules.firstIndex(where: { $0.id == original.id }),
+                       modules[index].localOutputError?.hasPrefix("本地模块文件已被外部删除") == true {
+                        continue
+                    }
                     throw RelayError.invalidOutput("本地模块文件已缺失：\(url.path)")
                 }
+                let observedPath = LocalSourceSyncPlanner.canonicalDirectoryPath(url.standardizedFileURL.path)
                 var componentReadFailed = false
                 let currentContent = try? await fileStore.readComponent(id: original.id)
                 if currentContent == nil { componentReadFailed = true }
                 if changedPaths?.isEmpty != false, currentContent != nil,
                    let cacheDate = try? await fileStore.componentModificationDate(id: original.id),
                    let fileDate = try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-                   fileDate <= cacheDate { continue }
+                   fileDate <= cacheDate {
+                    if let index = modules.firstIndex(where: { $0.id == original.id }),
+                       modules[index].observedLocalFilePath != observedPath {
+                        modules[index].observedLocalFilePath = observedPath
+                        metadataChanged = true
+                    }
+                    continue
+                }
                 let data = try await Task.detached(priority: .utility) { try SourceRevisionService.readLocalSource(url) }.value
                 guard let content = String(data: data, encoding: .utf8) else { throw RelayError.invalidOutput("本地模块不是有效的 UTF-8 文本。") }
                 var unchanged = currentContent == content
@@ -191,10 +395,16 @@ extension AppModel {
                     }
                 }
                 if unchanged {
-                    if let index = modules.firstIndex(where: { $0.id == original.id }),
-                       modules[index].localOutputError?.hasPrefix("本地模块文件已缺失：") == true {
-                        modules[index].localOutputError = nil
-                        metadataChanged = true
+                    if let index = modules.firstIndex(where: { $0.id == original.id }) {
+                        if modules[index].localOutputError?.hasPrefix("本地模块文件已缺失：") == true ||
+                           modules[index].localOutputError?.hasPrefix("本地模块文件已被外部删除") == true {
+                            modules[index].localOutputError = nil
+                            metadataChanged = true
+                        }
+                        if modules[index].observedLocalFilePath != observedPath {
+                            modules[index].observedLocalFilePath = observedPath
+                            metadataChanged = true
+                        }
                     }
                     continue
                 }
@@ -230,6 +440,7 @@ extension AppModel {
                 }
                 module.lastUpdatedAt = .now
                 module.lastConvertedOutputFormat = module.outputFormat
+                module.observedLocalFilePath = observedPath
                 module.state = .current
                 module.lastError = nil
                 module.localOutputError = nil
