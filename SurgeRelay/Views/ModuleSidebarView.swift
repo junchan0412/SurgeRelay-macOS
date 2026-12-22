@@ -29,6 +29,8 @@ struct ModuleSidebarView: View {
 
         VStack(spacing: 0) {
             VStack(spacing: 8) {
+                workspaceNavigation
+                Divider().padding(.vertical, 2)
                 searchField
                 ModuleSidebarToolbarContent(
                     isBatchSelecting: $isBatchSelecting,
@@ -42,30 +44,16 @@ struct ModuleSidebarView: View {
             .padding(.top, 8)
             .padding(.bottom, 8)
 
-            Rectangle()
-                .fill(Color.primary.opacity(0.07))
-                .frame(height: 1)
+            ModuleSidebarFilterBar(
+                selection: $sidebarFilter,
+                sortOrder: $sortOrder,
+                searchText: $searchText,
+                counts: filterCounts,
+                resultCount: resultCount
+            )
+            .padding(.horizontal, 16)
 
             List(selection: $model.selectedModuleID) {
-                workspaceNavigation
-                    .listRowInsets(EdgeInsets(top: 6, leading: 2, bottom: 4, trailing: 2))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    .selectionDisabled()
-
-                ModuleSidebarFilterBar(
-                    selection: $sidebarFilter,
-                    sortOrder: $sortOrder,
-                    searchText: $searchText,
-                    counts: filterCounts,
-                    resultCount: resultCount
-                )
-                .padding(.horizontal, 4)
-                .listRowInsets(EdgeInsets(top: 6, leading: 2, bottom: 2, trailing: 2))
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-                .selectionDisabled()
-
                 ForEach(sections) { section in
                     moduleSection(section)
                 }
@@ -73,10 +61,11 @@ struct ModuleSidebarView: View {
                 if filteredModulesAreEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(emptyStateTitle)
+                            .foregroundStyle(Design.Palette.label)
                             .font(.system(size: 13, weight: .semibold))
                         Text(emptyStateDescription)
                             .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Design.Palette.secondaryLabel)
                         if allModulesAreEmpty {
                             Button("添加模块", systemImage: "plus", action: addModule)
                                 .controlSize(.small)
@@ -94,6 +83,14 @@ struct ModuleSidebarView: View {
                 }
             }
             .listStyle(.sidebar)
+            .onChange(of: selectedSectionID) { _, sectionID in
+                guard let sectionID, !isSectionExpanded(sectionID) else { return }
+                // 同时发布到本地和 GitHub 的模块可能已在另一组中可见。
+                guard !sections.contains(where: { section in
+                    isSectionExpanded(section.id) && section.modules.contains { $0.id == model.selectedModuleID }
+                }) else { return }
+                setSection(sectionID, expanded: true)
+            }
             .frame(minHeight: 100)
             .accessibilityIdentifier("modules.list")
             .animation(.snappy(duration: 0.2), value: sections.map(\.id))
@@ -111,7 +108,8 @@ struct ModuleSidebarView: View {
     private var workspaceNavigation: some View {
         VStack(alignment: .leading, spacing: 6) {
             workspaceSwitcherHeader
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 8)
+                .padding(.bottom, 3)
 
             VStack(spacing: 2) {
                 sidebarNavButton(
@@ -167,7 +165,7 @@ struct ModuleSidebarView: View {
                     Image(systemName: "square.stack.3d.up")
                         .font(.system(size: 10, weight: .semibold))
                     Text(model.workspaceName)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .lineLimit(1)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.system(size: 9, weight: .semibold))
@@ -188,7 +186,7 @@ struct ModuleSidebarView: View {
                     Image(systemName: "square.stack.3d.up")
                         .font(.system(size: 10, weight: .semibold))
                     Text(model.workspaceName)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .lineLimit(1)
                     Spacer(minLength: 0)
                 }
@@ -313,6 +311,11 @@ struct ModuleSidebarView: View {
                 isSelected: model.selectedModuleID == module.id
             )
         }
+        .listRowBackground(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(model.selectedModuleID == module.id ? Design.Palette.selection : Color.clear)
+                .padding(.horizontal, 8)
+        )
         .tag(module.id)
         .accessibilityIdentifier("modules.row.\(module.id.uuidString)")
         .contextMenu {
@@ -337,6 +340,11 @@ struct ModuleSidebarView: View {
                 }
             }
         )
+    }
+
+    private var selectedSectionID: String? {
+        guard let id = model.selectedModuleID else { return nil }
+        return sections.first { $0.modules.contains { $0.id == id } }?.id
     }
 
     private var collapsedSectionIDs: Set<String> {
@@ -435,19 +443,19 @@ private struct ModuleSidebarSectionHeader: View {
             HStack(spacing: 5) {
                 Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                     .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Design.Palette.icon)
                     .frame(width: 10)
                     .contentTransition(.symbolEffect(.replace))
                 Image(systemName: systemImage)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Design.Palette.secondaryLabel)
                 Text(title)
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Design.Palette.secondaryLabel)
                 Text("\(count)")
                     .font(.system(size: 10, weight: .medium))
                     .monospacedDigit()
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Design.Palette.icon)
                 Spacer(minLength: 0)
             }
             .padding(.vertical, 3)
@@ -474,12 +482,13 @@ private struct ModuleRow: View {
             ModuleIconView(module: module, size: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(module.name)
+                    .foregroundStyle(Design.Palette.label)
                     .font(.system(size: 13, weight: .medium))
                     .lineLimit(1)
                     .help(module.name)
                 Text(subtitle)
                     .font(.system(size: 11))
-                    .foregroundStyle(hasIssue && !isSelected ? Design.Palette.warning : .secondary)
+                    .foregroundStyle(hasIssue ? Design.Palette.warning : Design.Palette.secondaryLabel)
                     .lineLimit(1)
                     .contentTransition(.opacity)
                     .help(subtitle)
@@ -493,12 +502,12 @@ private struct ModuleRow: View {
                 } else if hasIssue {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(isSelected ? Color.primary : (module.state == .failed || module.localOutputError != nil ? Design.Palette.error : Design.Palette.warning))
+                        .foregroundStyle(module.state == .failed || module.localOutputError != nil ? Design.Palette.error : Design.Palette.warning)
                         .frame(width: 14, height: 14)
                         .help(statusHelp)
                 } else if module.state == .current {
                     Circle()
-                        .fill(isSelected ? Color.primary.opacity(0.7) : Design.Palette.success)
+                        .fill(Design.Palette.success)
                         .frame(width: 6, height: 6)
                         .help(statusHelp)
                 } else {

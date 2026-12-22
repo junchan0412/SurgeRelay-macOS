@@ -55,7 +55,7 @@ enum ModuleFilter: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// 显示在快捷栏上、最常用的筛选。
-    static let quickPresets: [ModuleFilter] = [.all, .updatable, .nonUpdatable, .attention]
+    static let quickPresets: [ModuleFilter] = [.all, .updatable, .attention]
 
     /// 当前筛选是否属于快捷栏预设。
     var isQuickPreset: Bool {

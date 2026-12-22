@@ -22,10 +22,12 @@ final class SurgeRelayUITests: XCTestCase {
         app.typeKey(XCUIKeyboardKey.escape.rawValue, modifierFlags: [])
         XCTAssertTrue(app.staticTexts["还没有活动记录"].waitForExistence(timeout: 3))
         app.typeKey("1", modifierFlags: .command)
-        app.buttons["workspace.metric.attention"].click()
-        let resetFilters = app.buttons["modules.reset-filters"]
-        XCTAssertTrue(resetFilters.waitForExistence(timeout: 3))
-        resetFilters.click()
+        XCTAssertTrue(app.staticTexts["开始管理第一个模块"].waitForExistence(timeout: 3))
+        app.buttons["workspace.add"].click()
+        let editor = app.descendants(matching: .any)["module-editor.root"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        app.buttons["取消"].click()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 3))
 
         let settingsButton = app.buttons["settings.open"]
         XCTAssertTrue(settingsButton.waitForExistence(timeout: 5))

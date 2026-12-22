@@ -402,6 +402,28 @@ assert.match(
 const outputFailure = { id: 'output-failed', name: 'Local output', state: 'current', storageTargets: ['local'], localOutputError: 'Target is occupied' };
 assert.equal(logic.isFailedModule(outputFailure), true);
 assert.equal(logic.failedModuleCount([outputFailure]), 1);
+const scopedModules = [
+  outputFailure,
+  { id: 'DUAL', name: 'Dual', storageTargets: ['local', 'gitHub'], isUpdateable: true },
+  { id: 'manual', name: 'Manual', sourceURL: 'https://example.com', isUpdateable: false },
+  { id: 'legacy', name: 'Legacy', updateSourceURL: '', initialSourceURL: 'file:///Example.sgmodule' }
+];
+assert.deepEqual(Array.from(logic.sidebarModules(scopedModules, { scope: 'local', query: 'dual' }), m => m.id), ['DUAL']);
+assert.deepEqual(Array.from(logic.sidebarModules(scopedModules, { scope: 'updateable' }), m => m.id), ['DUAL', 'legacy']);
+const recentHistory = [{ moduleID: 'dual', moduleName: 'Dual' }, { moduleID: 'removed', moduleName: 'Old' }];
+const overview = markup.workspaceMarkup({ modules: scopedModules, workspace: { recentHistory } });
+const busyOverview = markup.workspaceMarkup({ modules: scopedModules, activity: { canStartUpdate: false, updateBlockedReason: '等待 <同步>' } });
+assert.match(busyOverview, /data-action="update-all"[^>]*aria-label="无法更新：等待 &lt;同步&gt;"[^>]*disabled/);
+for (const [scope, count] of Object.entries({ all: 4, local: 2, updateable: 2, attention: 1 })) {
+  const button = overview.split(`data-scope="${scope}"`)[1]?.split('</button>')[0];
+  assert.ok(button?.includes(`<strong>${count}</strong>`), `unexpected count for ${scope}`);
+}
+assert.match(overview, /data-action="show-module" data-id="dual"/);
+assert.doesNotMatch(overview, /data-id="removed"/);
+const onboarding = markup.workspaceMarkup({ modules: [], workspace: { recentHistory } });
+assert.equal((onboarding.match(/data-action="add-module"/g) || []).length, 1);
+assert.match(onboarding, /Old/);
+assert.doesNotMatch(onboarding, /data-action="show-module"|data-scope=/);
 assert.match(markup.workspaceMarkup({ modules: [outputFailure], activity: {}, moduleEditor: {} }), /Target is occupied/);
 const localClientModules = [
   { id: 'surge-one', name: 'Surge one', state: 'current', outputFormat: 'surge', storageTargets: ['local'] },

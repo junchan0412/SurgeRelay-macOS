@@ -15,16 +15,19 @@ struct WorkspaceOverviewView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                header
-                metrics
+            VStack(alignment: .leading, spacing: 26) {
                 if model.modules.isEmpty {
+                    headerTitleBlock
                     onboarding
                 } else {
-                    attentionSection
+                    header
+                    metrics
+                    if summary.attentionCount > 0 { attentionSection }
+                }
+                if !model.modules.isEmpty || !model.updateHistory.isEmpty {
+                    recentActivity
                 }
                 destinations
-                recentActivity
             }
             .frame(maxWidth: 960, alignment: .leading)
             .padding(.horizontal, 28)
@@ -50,32 +53,24 @@ struct WorkspaceOverviewView: View {
     }
 
     private var headerTitleBlock: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Image("SummaryIcon")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 40, height: 40)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text("模块工作台")
-                        .font(.system(size: 22, weight: .bold))
-                    MetadataPill(
-                        model.workspaceName,
-                        systemImage: "square.stack.3d.up"
-                    )
-                    if model.workActivity.isActive {
-                        MetadataPill(
-                            model.workActivity.title,
-                            systemImage: "arrow.triangle.2.circlepath",
-                            tint: Design.Palette.accent
-                        )
-                    }
+        VStack(alignment: .leading, spacing: 7) {
+            Text("模块工作台").font(Design.pageTitle)
+            Group {
+                if model.workActivity.isActive {
+                    Label(model.workActivity.title, systemImage: "arrow.triangle.2.circlepath")
+                } else if summary.totalCount == 0 {
+                    Text(model.workspaceName)
+                } else if summary.attentionCount > 0 {
+                    Label("\(summary.attentionCount) 个模块需要处理", systemImage: "exclamationmark.circle.fill")
+                        .foregroundStyle(Design.Palette.warning)
+                } else {
+                    Label("没有需要处理的问题", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(Design.Palette.success)
                 }
-                Text("集中管理多客户端模块转换、本地目录同步与 GitHub 稳定分发。")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
             }
+            .font(.system(size: 13))
+            .foregroundStyle(.secondary)
+            .lineLimit(2)
         }
     }
 
@@ -106,59 +101,46 @@ struct WorkspaceOverviewView: View {
     }
 
     private var metrics: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                metricTile("模块总数", symbol: "square.stack.3d.up.fill", tint: Design.Palette.accent, count: summary.totalCount, filter: .all)
-                metricTile("可更新", symbol: "arrow.triangle.2.circlepath", tint: Design.Palette.success, count: summary.updateableCount, filter: .updatable)
-                metricTile("本地模块", symbol: "externaldrive.fill", tint: .secondary, count: summary.localCount, filter: .local)
-                metricTile("需要处理", symbol: "exclamationmark.triangle.fill", tint: summary.attentionCount > 0 ? Design.Palette.warning : .secondary, count: summary.attentionCount, filter: .attention)
-            }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                metricTile("模块总数", symbol: "square.stack.3d.up.fill", tint: Design.Palette.accent, count: summary.totalCount, filter: .all)
-                metricTile("可更新", symbol: "arrow.triangle.2.circlepath", tint: Design.Palette.success, count: summary.updateableCount, filter: .updatable)
-                metricTile("本地模块", symbol: "externaldrive.fill", tint: .secondary, count: summary.localCount, filter: .local)
-                metricTile("需要处理", symbol: "exclamationmark.triangle.fill", tint: summary.attentionCount > 0 ? Design.Palette.warning : .secondary, count: summary.attentionCount, filter: .attention)
-            }
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 4), spacing: 4) {
+            metric("全部模块", summary.totalCount, .all)
+            metric("可更新", summary.updateableCount, .updatable)
+            metric("本地模块", summary.localCount, .local)
+            metric("需要处理", summary.attentionCount, .attention)
         }
+        .padding(8)
+        .background(alignment: .trailing) {
+            RelayWave().frame(maxWidth: 490).accessibilityHidden(true)
+        }
+        .background(LinearGradient(colors: [Design.Palette.panelStart, Design.Palette.panelEnd],
+                                   startPoint: .leading, endPoint: .trailing))
+        .clipShape(RoundedRectangle(cornerRadius: Design.Radius.large))
     }
 
-    private func metricTile(
-        _ title: String,
-        symbol: String,
-        tint: Color,
-        count: Int,
-        filter: ModuleFilter
-    ) -> some View {
+    private func metric(_ title: String, _ count: Int, _ filter: ModuleFilter) -> some View {
         Button { filterModules(filter) } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 6) {
-                    Image(systemName: symbol)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(tint)
-                        .frame(width: 22, height: 22)
-                        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    Text(title)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.quaternary)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 5) {
+                    Text(title).font(.system(size: 12, weight: .medium))
+                    if count > 0 {
+                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+                    }
                 }
+                .foregroundStyle(Design.Palette.panelLabel)
                 Text(count, format: .number)
-                    .font(.system(size: 24, weight: .semibold, design: .rounded))
+                    .font(.system(size: 28, weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(filter == .attention && count > 0 ? Design.Palette.warning : Color.primary)
+                    .foregroundStyle(filter == .attention && count > 0 ? Design.Palette.panelWarning : Color.white)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .frame(minWidth: 120, maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
-            .hoverableCard()
+            .hoverHighlight(color: .white)
         }
         .buttonStyle(.plain)
-        .help("在模块库中筛选：\(title)")
-        .accessibilityLabel("\(title)：\(count)，查看模块")
+        .disabled(count == 0)
+        .help(count == 0 ? "暂无匹配的模块" : "筛选\(title)")
+        .accessibilityLabel("\(title)：\(count)")
         .accessibilityIdentifier("workspace.metric.\(filter.rawValue)")
     }
 
@@ -178,12 +160,11 @@ struct WorkspaceOverviewView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
-                    Button("添加远程或本地来源", systemImage: "plus", action: addModule)
+                    Button("添加模块", systemImage: "plus", action: addModule)
                         .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                    Button("扫描本地模块目录", systemImage: "folder.badge.plus", action: scanLocalModules)
+                        .accessibilityIdentifier("workspace.add")
+                    Button("扫描本地", systemImage: "folder.badge.plus", action: scanLocalModules)
                         .buttonStyle(.bordered)
-                        .controlSize(.small)
                         .disabled(model.isWorking)
                 }
                 .padding(.top, 4)
@@ -198,83 +179,55 @@ struct WorkspaceOverviewView: View {
     private var attentionSection: some View {
         let visibleAttention = attention
         return VStack(alignment: .leading, spacing: 8) {
-            WorkspaceSectionHeader(
-                title: "运行状态",
-                actionTitle: visibleAttention.isEmpty ? nil : "查看全部 \(summary.attentionCount) 项"
-            ) {
+            WorkspaceSectionHeader(title: "待处理", actionTitle: "查看全部") {
                 filterModules(.attention)
             }
-
-            if visibleAttention.isEmpty {
-                HStack(spacing: 12) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 18))
-                        .foregroundStyle(Design.Palette.success)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("没有需要处理的问题")
-                            .font(.system(size: 13, weight: .semibold))
-                        Text("所有模块缓存与输出状态正常；更新失败或内容冲突会在此提示。")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("检查更新") { model.startUpdateAll() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(!model.updateAdmission.isAccepted)
-                        .help(model.updateAdmission.message)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .detailCard()
-            } else {
-                GroupedCardStack(dividerInset: 42) {
-                    ForEach(visibleAttention) { module in
-                        HStack(spacing: 10) {
-                            Button { model.selectedModuleID = module.id } label: {
-                                HStack(spacing: 10) {
-                                    ModuleIconView(module: module, size: 30)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        HStack(spacing: 6) {
-                                            Text(module.name)
-                                                .font(.system(size: 13, weight: .semibold))
-                                                .lineLimit(1)
-                                            MetadataPill(
-                                                attentionBadge(for: module),
-                                                tint: module.state == .failed || module.localOutputError != nil ? Design.Palette.error : Design.Palette.warning
-                                            )
-                                        }
-                                        Text(attentionMessage(for: module))
-                                            .font(.system(size: 12))
-                                            .foregroundStyle(.secondary)
+            GroupedCardStack(dividerInset: 42) {
+                ForEach(visibleAttention) { module in
+                    HStack(spacing: 10) {
+                        Button { model.selectedModuleID = module.id } label: {
+                            HStack(spacing: 10) {
+                                ModuleIconView(module: module, size: 30)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Text(module.name)
+                                            .font(.system(size: 13, weight: .semibold))
                                             .lineLimit(1)
+                                        MetadataPill(
+                                            attentionBadge(for: module),
+                                            tint: module.state == .failed || module.localOutputError != nil ? Design.Palette.error : Design.Palette.warning
+                                        )
                                     }
-                                    Spacer(minLength: 8)
+                                    Text(attentionMessage(for: module))
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
                                 }
-                                .contentShape(Rectangle())
+                                Spacer(minLength: 8)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("\(module.name)，\(attentionMessage(for: module))")
-                            .accessibilityHint("查看模块详情")
-
-                            if module.state == .failed, model.updateAdmission(for: module).isAccepted {
-                                Button("重试") {
-                                    model.startUpdate(moduleID: module.id)
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                            }
-                            Button {
-                                model.selectedModuleID = module.id
-                            } label: {
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(.tertiary)
-                            }
-                            .buttonStyle(.plain)
+                            .contentShape(Rectangle())
                         }
-                        .padding(.vertical, 10)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(module.name)，\(attentionMessage(for: module))")
+                        .accessibilityHint("查看模块详情")
+
+                        if module.state == .failed, model.updateAdmission(for: module).isAccepted {
+                            Button("重试") {
+                                model.startUpdate(moduleID: module.id)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                        Button {
+                            model.selectedModuleID = module.id
+                        } label: {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .buttonStyle(.plain)
                     }
+                    .padding(.vertical, 10)
                 }
             }
         }
@@ -283,7 +236,7 @@ struct WorkspaceOverviewView: View {
     private var destinations: some View {
         VStack(alignment: .leading, spacing: 8) {
             WorkspaceSectionHeader(title: "发布去向", actionTitle: "发布设置…") { openPublishingSettings() }
-            LazyVGrid(columns: [GridItem(.flexible(minimum: 220), spacing: 12), GridItem(.flexible(minimum: 220), spacing: 12)], spacing: 12) {
+            GroupedCardStack(dividerInset: 42, horizontalPadding: 4, verticalPadding: 4) {
                 WorkspaceDestinationCard(
                     title: "本地目录",
                     symbol: "externaldrive",
@@ -332,8 +285,16 @@ struct WorkspaceOverviewView: View {
                 .detailCard()
             } else {
                 GroupedCardStack(dividerInset: 40, horizontalPadding: 0, verticalPadding: 2) {
-                    ForEach(Array(model.updateHistory.prefix(5))) { entry in
-                        ActivityHistoryRow(entry: entry)
+                    ForEach(Array(model.updateHistory.prefix(4))) { entry in
+                        if model.modules.contains(where: { $0.id == entry.moduleID }) {
+                            Button { model.selectedModuleID = entry.moduleID } label: {
+                                ActivityHistoryRow(entry: entry).contentShape(Rectangle()).hoverHighlight()
+                            }
+                            .buttonStyle(.plain)
+                            .help("打开模块")
+                        } else {
+                            ActivityHistoryRow(entry: entry)
+                        }
                     }
                 }
             }
@@ -368,9 +329,7 @@ struct WorkspaceSectionHeader: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .padding(.leading, 2)
+                .font(.system(size: 16, weight: .semibold))
             Spacer()
             if let actionTitle {
                 Button(actionTitle, action: action)
@@ -395,42 +354,45 @@ private struct WorkspaceDestinationCard: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 8) {
-                    Image(systemName: symbol)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(enabled ? Design.Palette.accent : Design.Palette.icon)
-                        .frame(width: 26, height: 26)
-                        .background((enabled ? Design.Palette.accent : Color.primary).opacity(0.09), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    Text(title)
-                        .font(.system(size: 13, weight: .semibold))
-                    Spacer()
-                    MetadataPill(
-                        statusTitle,
-                        systemImage: enabled ? (configured ? "checkmark.circle.fill" : "exclamationmark.circle") : "minus.circle",
-                        tint: enabled ? statusColor : nil
-                    )
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(detail)
-                        .font(.system(size: 13, weight: .medium))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text(caption)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
+            HStack(spacing: 12) {
+                Image(systemName: symbol).foregroundStyle(Design.Palette.icon).frame(width: 20)
+                Text(title).fontWeight(.medium)
+                Text(detail).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
+                MetadataPill(statusTitle, tint: enabled ? statusColor : nil).fixedSize()
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
             .contentShape(Rectangle())
-            .hoverableCard()
+            .hoverHighlight()
         }
         .buttonStyle(.plain)
-        .help(detail)
+        .help("\(detail)\n\(caption)")
         .accessibilityLabel("\(title)，\(statusTitle)")
-        .accessibilityValue(detail)
+        .accessibilityValue("\(detail)，\(caption)")
         .accessibilityHint("打开发布设置")
+    }
+}
+
+private struct RelayWave: View {
+    var body: some View {
+        Canvas { context, size in
+            let w = size.width, h = size.height
+            let gradient = Gradient(colors: [
+                .clear,
+                Color(red: 0.506, green: 0.729, blue: 1).opacity(0.30),
+                Color(red: 0.757, green: 0.647, blue: 1).opacity(0.62)
+            ])
+            let stroke = GraphicsContext.Shading.linearGradient(gradient, startPoint: .zero, endPoint: CGPoint(x: w, y: 0))
+            for index in 0..<22 {
+                let t = CGFloat(index) / 21
+                var line = Path()
+                line.move(to: CGPoint(x: 0, y: h * 1.06))
+                line.addCurve(to: CGPoint(x: w, y: h * (0.06 + t * 0.89)),
+                              control1: CGPoint(x: w / 3, y: h * (1.12 - t * 0.62)),
+                              control2: CGPoint(x: w * 0.722, y: h * (1.52 - t * 0.25)))
+                context.stroke(line, with: stroke, lineWidth: 0.8)
+            }
+        }
     }
 }

@@ -60,7 +60,7 @@
       const advanced = isRuleSet()
         ? `${field('includeKeywords', '释放注释关键字', { placeholder: '多项使用 + 分隔' })}${field('excludeKeywords', '删除关键字', { placeholder: '多项使用 + 分隔' })}${toggle('noResolve', '添加 no-resolve')}${field('sni', 'SNI')}`
         : `${toggle('compatibilityOnly', '仅转换兼容性')}${canWrap() ? toggle('wrapResponse', '响应脚本封装') : ''}${field('prependScript', '脚本前置代码', { multiline: true })}`;
-      ui.detail.innerHTML = `<div class="detail-stage"><header class="workspace-heading"><h1>转换工具</h1><p>单次转换规则集或独立脚本，直接对比输入与目标客户端产物。</p></header>
+      ui.detail.innerHTML = `<div class="detail-stage"><header class="workspace-heading"><h1>转换工具</h1><p>转换规则集或独立脚本，对照查看原文和结果。</p></header>
         <form id="conversion-tool-form" class="conversion-tool-form">
           <section class="workspace-panel tool-panel"><div class="tool-field-grid">${select('kind', '转换类型', [['ruleSet', '规则集'], ['script', '脚本']])}${sourceClient}${select('outputFormat', '输出客户端', outputFormats.map(item => [item.id, item.title]))}${ruleOptions}${field('outputName', '输出文件名', { placeholder: 'Converted' })}</div></section>
           <details class="workspace-panel tool-panel"><summary>高级转换选项</summary><div class="tool-field-grid">${advanced}</div>${field('requestHeaders', '来源请求 Header', { multiline: true, placeholder: 'User-Agent: Script-Hub' })}${field('evalScriptOriginal', '转换前处理代码', { multiline: true })}${field('evalScriptModified', '转换后处理代码', { multiline: true })}<div class="tool-field-grid">${field('evalURLOriginal', '转换前处理代码 URL')}${field('evalURLModified', '转换后处理代码 URL')}</div></details>
@@ -74,7 +74,7 @@
             </section>
             <div class="tool-output-column">
               <section id="tool-result" class="workspace-panel tool-panel" hidden></section>
-              <div id="tool-placeholder" class="tool-placeholder"><div><strong>等待转换输出</strong><p>在左侧填写来源地址或粘贴规则/脚本内容，点击“执行转换”生成结果。</p></div></div>
+              <div id="tool-placeholder" class="tool-placeholder"><div><strong>等待转换输出</strong><p>填写来源地址或粘贴内容，执行转换后在这里查看结果。</p></div></div>
             </div>
           </div>
         </form></div>`;

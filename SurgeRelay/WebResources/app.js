@@ -16,6 +16,7 @@ const ui = {
   clearSearch: document.querySelector('#clear-search'),
   searchStatus: document.querySelector('#search-status'),
   filterRow: document.querySelector('#filter-row'),
+  scopeFilter: document.querySelector('#scope-filter'),
   failureFilter: document.querySelector('#failure-filter'),
   add: document.querySelector('#add-button'),
   refresh: document.querySelector('#refresh-button'),
@@ -226,6 +227,11 @@ moduleEditor.installAdvancedOptions();
 ui.search.addEventListener('input', sidebarController.render);
 ui.search.addEventListener('keydown', sidebarController.handleSearchKeydown);
 ui.clearSearch?.addEventListener('click', sidebarController.clearSearch);
+ui.scopeFilter?.addEventListener('click', () => {
+  sidebarController.setScope('all');
+  sidebarController.render();
+  (ui.list.querySelector('.module-open') || ui.search).focus({ preventScroll: true });
+});
 ui.failureFilter.addEventListener('click', sidebarController.toggleFailuresOnly);
 ui.add.addEventListener('click', () => openEditor());
 ui.refresh.addEventListener('click', updateAll);
@@ -464,7 +470,7 @@ function patchLiveState(previous, next) {
 
   const previousList = webLogic.sidebarListSignature(previous);
   const nextList = webLogic.sidebarListSignature(next);
-  if (previousList !== nextList) sidebarController.render(); else sidebarController.patchLive();
+  if (previousList !== nextList) sidebarController.render();
 
   detailController.patchLiveDetail(previous, next);
 }
@@ -517,13 +523,31 @@ async function handleDetailClick(event) {
   case 'add-module': openEditor(); break;
   case 'update-all': await updateAll(); break;
   case 'show-activity': selectItem('activity'); break;
-  case 'show-module': selectItem(source.dataset.id); break;
+  case 'show-module': {
+    const id = state.modules.find(item => item.id.toLowerCase() === source.dataset.id?.toLowerCase())?.id;
+    if (!id) break;
+    if (!ui.list.querySelector(`.module-row[data-id="${id}"]`)) {
+      sidebarController.setScope('all');
+      ui.search.value = '';
+    }
+    selectItem(id);
+    if (!mobileLayout.matches) ui.list.querySelector('.module-row.selected')?.scrollIntoView?.({ block: 'nearest' });
+    break;
+  }
+  case 'filter-modules':
   case 'show-attention': {
-    showFailuresOnly = true;
+    const scope = action === 'show-attention' ? 'all' : source.dataset.scope;
+    sidebarController.setScope(scope);
+    showFailuresOnly = action === 'show-attention';
     ui.search.value = '';
-    const first = state.modules.find(item => item.state === 'failed' || item.hasOverrideConflict || item.hasSyncConflict);
-    if (mobileLayout.matches || !first) showModuleList(true); else selectItem(first.id);
-    sidebarController.render();
+    const first = webLogic.sidebarModules(state.modules, { scope, failuresOnly: showFailuresOnly })[0];
+    if (mobileLayout.matches) {
+      mobileListScrollY = 0;
+      showModuleList(true, true, first?.id);
+    } else if (first) {
+      selectItem(first.id);
+      ui.list.querySelector('.module-open')?.focus?.();
+    }
     break;
   }
   case 'update-module':
@@ -579,12 +603,13 @@ function selectItem(id, pushHistory = true) {
   if (cameFromList) mobileListScrollY = window.scrollY;
   selectedID = id; detailController.setTab('info'); ui.body.classList.add('has-selection');
   syncResponsiveNavigation();
-  resetHorizontalScroll();
   if (pushHistory) {
     const entry = webState.detailHistoryEntry(location, id, cameFromList);
     history.pushState(entry.state, '', entry.url);
   }
   sidebarController.render(); renderDetail(false);
+  if (pushHistory) window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+  else resetHorizontalScroll();
   if (mobileLayout.matches) {
     const heading = ui.detail.querySelector?.('h1');
     if (heading) { heading.tabIndex = -1; heading.focus?.({ preventScroll: true }); }
@@ -607,8 +632,7 @@ function initializeHistoryState() {
   if (transition.push) history.pushState(transition.push.state, '', transition.push.url);
 }
 
-function showModuleList(replaceHistory = false, restoreFocus = true) {
-  const previousID = selectedID;
+function showModuleList(replaceHistory = false, restoreFocus = true, focusID = selectedID) {
   const epoch = workspaceEpoch;
   selectedID = null;
   detailController.setTab('info');
@@ -625,7 +649,7 @@ function showModuleList(replaceHistory = false, restoreFocus = true) {
     window.requestAnimationFrame(() => {
       if (epoch !== workspaceEpoch || ui.body.classList.contains('has-selection')) return;
       if (restoreFocus) {
-        const row = [...ui.list.querySelectorAll('.module-row')].find(row => row.dataset.id === previousID);
+        const row = [...ui.list.querySelectorAll('.module-row')].find(row => row.dataset.id === focusID);
         (row?.querySelector('.module-open') || ui.search).focus({ preventScroll: true });
       }
       if (restoreFocus) window.scrollTo({ top: mobileListScrollY, left: 0, behavior: 'instant' });

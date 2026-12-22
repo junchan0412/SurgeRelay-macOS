@@ -274,7 +274,8 @@ final class AppSettingsTests: XCTestCase {
     }
 
     func testModuleFilterGroupingAndPresets() {
-        XCTAssertEqual(ModuleFilter.quickPresets, [.all, .updatable, .nonUpdatable, .attention])
+        XCTAssertEqual(ModuleFilter.quickPresets, [.all, .updatable, .attention])
+        XCTAssertEqual(ModuleFilter.nonUpdatable.group, .updateState)
         XCTAssertTrue(ModuleFilter.all.isQuickPreset)
         XCTAssertTrue(ModuleFilter.updatable.isQuickPreset)
         XCTAssertFalse(ModuleFilter.failed.isQuickPreset)

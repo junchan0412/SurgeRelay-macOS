@@ -28,7 +28,7 @@ struct ModuleSidebarFilterBar: View {
             }
 
             HStack(spacing: 4) {
-                ForEach([ModuleFilter.all, .updatable, .attention]) { filter in
+                ForEach(ModuleFilter.quickPresets) { filter in
                     chip(filter)
                 }
             }
@@ -94,13 +94,9 @@ struct ModuleSidebarFilterBar: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 4)
             .background(
-                isSelected ? activeColor.opacity(0.14) : Color.primary.opacity(0.04),
+                isSelected ? activeColor.opacity(0.12) : Color.clear,
                 in: RoundedRectangle(cornerRadius: 6, style: .continuous)
             )
-            .overlay {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(isSelected ? activeColor.opacity(0.45) : .clear, lineWidth: 1)
-            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

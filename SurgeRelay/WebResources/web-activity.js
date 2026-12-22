@@ -21,9 +21,13 @@
         ui.stages.title = stages.title;
         ui.stages.hidden = !stages.text;
       }
-      ui.refresh.disabled = activity.refreshDisabled;
-      ui.refresh.title = activity.refreshTitle;
-      ui.refresh.setAttribute('aria-label', activity.refreshAriaLabel);
+      const workspaceRefresh = ui.detail?.querySelector('[data-action="update-all"]');
+      for (const button of [ui.refresh, workspaceRefresh]) {
+        if (!button) continue;
+        button.disabled = activity.refreshDisabled;
+        button.title = activity.refreshTitle;
+        button.setAttribute('aria-label', activity.refreshAriaLabel);
+      }
       ui.cancelActivity.hidden = !activity.showCancel;
       ui.cancelActivity.disabled = !activity.canCancel;
       ui.cancelActivity.querySelector('span:last-child').textContent = activity.cancelLabel;

@@ -43,6 +43,7 @@ struct WebModulePayload: Encodable, Sendable {
     let sourceURL: String
     let initialSourceURL: String?
     let updateSourceURL: String
+    let isUpdateable: Bool
     let sourceFormat: String
     let sourceFormatTitle: String
     let outputFormat: String

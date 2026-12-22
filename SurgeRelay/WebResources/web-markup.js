@@ -139,14 +139,12 @@
       ${detailRow('arrow.triangle.2.circlepath', '输出客户端', module.outputFormatTitle || 'Surge')}
       ${detailRow('clock', '上次更新', formatDate(module.lastUpdatedAt, '从未更新'))}
       ${detailRow('clock.arrow.circlepath', '刷新策略', logic.refreshIntervalTitle(module.refreshIntervalMinutes))}
+      <details class="metadata-details"><summary>来源与同步校验详情<span class="symbol" data-symbol="chevron.right"></span></summary>
       ${detailRow('clock', '下次重试', formatDate(module.nextRetryAt, '未安排'))}
       ${detailRow('hourglass', '服务器冷却', logic.serverCooldownRemaining(module) > 0 ? `${formatDate(module.serverRetryAfter)} 前不可手动更新` : '无（或已结束）')}
       ${detailRow('exclamationmark.triangle', '连续失败', `${Number(module.consecutiveFailureCount || 0)} 次${module.consecutiveFailureCount > 0 ? '；手动更新可跳过普通退避' : ''}`)}
-      <details class="metadata-details"><summary>来源与同步校验详情<span class="symbol" data-symbol="chevron.right"></span></summary>
       ${detailRow(module.storageLocationIcon || 'folder', '独立模块存放', module.storageLocationDetail || module.storageLocationTitle || '未开启独立发布')}
       ${detailRow(module.initialSourceIcon || 'link', '初始来源', module.initialSourceTitle || '自写模块')}
-      ${initialSourceRow}
-      ${updateSourceRow}
       ${registeredSourceRow}
       ${detailRow('doc.text', '来源格式', module.sourceFormatTitle)}
       ${detailRow('tag', '模块标签', module.category || '未设置')}
@@ -230,20 +228,40 @@
     return `<div class="history-list">${entries.map((entry, historyIndex) => {
       const [title, tone] = outcomes[entry.outcome] || [entry.outcome || '活动', 'neutral'];
       const id = String(entry.moduleID || '').toLowerCase();
-      const moduleLink = id ? `<button class="text-button" data-action="show-module" data-id="${escapeAttribute(id)}">查看模块<span class="symbol" data-symbol="chevron.right"></span></button>` : '';
-      return `<article class="history-item"><span class="history-marker ${tone}"><span class="symbol" data-symbol="${tone === 'error' || tone === 'warning' ? 'exclamationmark.triangle' : entry.outcome === 'published' ? 'square.and.arrow.up' : 'checkmark'}"></span></span><div class="history-copy"><div class="history-title"><strong>${escapeHTML(entry.moduleName || 'Surge Relay')}</strong><span class="status-label ${tone}">${escapeHTML(title)}</span><time>${escapeHTML(formatDate(entry.date, '—'))}</time></div><p>${escapeHTML(entry.message || '')}</p>${options.detailed ? `<div class="history-meta"><span>耗时 ${Number(entry.duration || 0).toFixed(2)} 秒</span>${moduleLink}<button class="text-button" data-action="copy-history" data-history-index="${historyIndex}">复制记录</button></div>${stageMetricsMarkup(entry.stageMetrics)}` : ''}</div></article>`;
+      const linked = id && (!options.moduleIDs || options.moduleIDs.has(id));
+      const moduleLink = linked ? `<button class="text-button" data-action="show-module" data-id="${escapeAttribute(id)}">查看模块<span class="symbol" data-symbol="chevron.right"></span></button>` : '';
+      const open = linked && !options.detailed ? `<button class="history-open" data-action="show-module" data-id="${escapeAttribute(id)}" aria-label="查看模块 ${escapeAttribute(entry.moduleName || '')}"></button>` : '';
+      return `<article class="history-item">${open}<span class="history-marker ${tone}"><span class="symbol" data-symbol="${tone === 'error' || tone === 'warning' ? 'exclamationmark.triangle' : entry.outcome === 'published' ? 'square.and.arrow.up' : 'checkmark'}"></span></span><div class="history-copy"><div class="history-title"><strong>${escapeHTML(entry.moduleName || 'Surge Relay')}</strong><span class="status-label ${tone}">${escapeHTML(title)}</span><time>${escapeHTML(formatDate(entry.date, '—'))}</time></div><p>${escapeHTML(entry.message || '')}</p>${options.detailed ? `<div class="history-meta"><span>耗时 ${Number(entry.duration || 0).toFixed(2)} 秒</span>${moduleLink}<button class="text-button" data-action="copy-history" data-history-index="${historyIndex}">复制记录</button></div>${stageMetricsMarkup(entry.stageMetrics)}` : ''}</div></article>`;
     }).join('')}</div>`;
   }
 
+  const relayWave = `<svg class="relay-wave" viewBox="0 0 360 100" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="relay-spectrum" x1="0" x2="1" y1="0" y2="0">
+      <stop stop-opacity="0"/><stop offset="1" stop-opacity=".62"/>
+    </linearGradient></defs>
+    ${Array.from({ length: 22 }, (_, i) => {
+      const t = i / 21;
+      return `<path stroke-width=".75" vector-effect="non-scaling-stroke" d="M0 106 C120 ${112 - t * 62} 260 ${152 - t * 25} 360 ${6 + t * 89}"/>`;
+    }).join('')}
+  </svg>`;
+
   function workspaceMarkup(snapshot) {
     const modules = snapshot.modules || [];
+    const activity = logic.activityPresentation(snapshot.activity);
     const attention = modules.filter(logic.isFailedModule);
-    const localCount = modules.filter(module => (module.storageTargets || [module.storageLocation]).includes('local')).length;
+    const localCount = modules.filter(module => logic.matchesScope(module, 'local')).length;
+    const updateableCount = modules.filter(module => logic.matchesScope(module, 'updateable')).length;
+    const moduleIDs = new Set(modules.map(module => module.id.toLowerCase()));
     const workspace = snapshot.workspace || {};
     const targets = snapshot.moduleEditor || {};
-    const metric = (label, value, action = '', tone = '') => `<${action ? 'button' : 'div'} class="workspace-metric ${tone}" ${action ? `data-action="${action}"` : ''}><span>${label}</span><strong>${value}</strong></${action ? 'button' : 'div'}>`;
+    const metric = (label, value, scope) => {
+      const issues = scope === 'attention';
+      return `<button class="workspace-metric${issues && value ? ' warning' : ''}" data-action="${issues ? 'show-attention' : 'filter-modules'}" data-scope="${scope}" ${value ? '' : 'disabled'}>
+        <span>${label}<span class="symbol" data-symbol="chevron.right"></span></span><strong>${value}</strong></button>`;
+    };
+    const status = !modules.length ? '从订阅地址或本地文件开始。' : attention.length
+      ? `有 ${attention.length} 个模块需要处理` : '没有需要处理的问题';
     const issueRows = attention.slice(0, 4).map(module => `<button class="attention-item" data-action="show-module" data-id="${escapeAttribute(module.id)}"><span class="symbol" data-symbol="exclamationmark.triangle"></span><span><strong>${escapeHTML(module.name)}</strong><small>${escapeHTML((module.localOutputError || module.lastError) ? logic.failureSummary(module.localOutputError || module.lastError) : '本地内容与更新版本存在冲突')}</small></span><span class="symbol" data-symbol="chevron.right"></span></button>`).join('');
-    const normal = `<div class="workspace-healthy"><span class="symbol" data-symbol="checkmark"></span><div><strong>没有需要处理的问题</strong><p>所有模块缓存与输出状态正常；更新失败和内容冲突会在此提示。</p></div><button class="button" data-action="update-all" ${snapshot.activity?.canStartUpdate === false ? 'disabled' : ''}>检查更新</button></div>`;
     const onboarding = '<div class="workspace-empty"><span class="symbol" data-symbol="square.stack.3d.up"></span><h2>开始管理第一个模块</h2><p>添加 Surge、Loon 或 Quantumult X 来源，统一维护转换结果与固定订阅地址。</p><button class="button primary" data-action="add-module">添加来源</button></div>';
     const target = (title, icon, enabled, detail, note) => `<article class="destination-card"><div><span class="symbol" data-symbol="${icon}"></span><h3>${title}</h3><span class="status-label ${enabled ? 'success' : 'neutral'}">${enabled ? '已开启' : '未开启'}</span></div><strong title="${escapeAttribute(detail)}">${escapeHTML(detail)}</strong><p>${escapeHTML(note)}</p></article>`;
     const clientDirectories = workspace.localDirectoriesByClient;
@@ -254,11 +272,29 @@
           return target(`${client.title} 本地目录`, 'externaldrive', true, clientDirectories[client.id] || `选择 ${client.title} 输出目录`, `${count} 个模块存放在本地`);
         }).join('') || target('本地目录', 'externaldrive', false, '没有启用的客户端', '在发布设置中启用客户端并选择目录')
       : target('本地目录', 'externaldrive', targets.publishToLocal, workspace.localDirectory || '选择本地输出目录', `${localCount} 个模块存放在本地`);
-    return `<div class="workspace-heading"><div class="workspace-heading-line"><div><h1>模块工作台</h1><p>集中管理多客户端模块转换、本地目录同步与 GitHub 稳定分发。</p></div><div class="workspace-heading-actions"><button class="button" data-action="update-all" ${snapshot.activity?.canStartUpdate === false ? 'disabled' : ''}><span class="symbol" data-symbol="refresh"></span>更新全部</button><button class="button primary" data-action="add-module"><span class="symbol" data-symbol="plus"></span>添加模块</button></div></div></div>
-      <section class="workspace-metrics" aria-label="模块概况">${metric('模块总数', modules.length)}${metric('可更新', snapshot.activity?.updateableModuleCount ?? modules.length)}${metric('本地模块', localCount)}${metric('需要处理', attention.length, 'show-attention', attention.length ? 'warning' : '')}</section>
-      <section class="workspace-section"><div class="workspace-section-heading"><h2>运行状态</h2>${attention.length ? '<button class="text-button" data-action="show-attention">查看全部</button>' : ''}</div><div class="workspace-panel">${!modules.length ? onboarding : attention.length ? issueRows : normal}</div></section>
-      <section class="workspace-section"><div class="workspace-section-heading"><h2>发布去向</h2><span>在 Mac App 设置中管理目标配置</span></div><div class="operation-buttons"><button class="button" data-action="publish-selected">发布所选模块</button><button class="button" data-action="publish-github" ${targets.publishToGitHub ? '' : 'disabled'}>预览发布到 GitHub</button><button class="button" data-action="publish-results">上次发布结果</button></div><div class="destination-grid">${localTargets}${target('GitHub 分发', 'network', targets.publishToGitHub, workspace.githubRepository || '连接仓库以分发模块', workspace.githubBranch ? `分支 ${workspace.githubBranch}` : '配置仓库后可自动发布更新')}</div></section>
-      <section class="workspace-section"><div class="workspace-section-heading"><h2>最近活动</h2><button class="text-button" data-action="show-activity">全部记录<span class="symbol" data-symbol="chevron.right"></span></button></div><div class="workspace-panel">${historyMarkup(workspace.recentHistory || [])}</div></section>`;
+    return `<header class="workspace-heading workspace-heading-line">
+      <div><h1>模块工作台</h1><p>${status}</p></div>
+      ${modules.length ? `<div class="workspace-heading-actions"><button class="button" data-action="update-all" title="${escapeAttribute(activity.refreshTitle)}" aria-label="${escapeAttribute(activity.refreshAriaLabel)}" ${activity.refreshDisabled ? 'disabled' : ''}><span class="symbol" data-symbol="refresh"></span>更新全部</button><button class="button primary" data-action="add-module"><span class="symbol" data-symbol="plus"></span>添加模块</button></div>` : ''}
+    </header>
+    ${modules.length ? `<section class="workspace-metrics" aria-label="模块概况">
+      ${relayWave}
+      ${metric('全部模块', modules.length, 'all')}
+      ${metric('可更新', updateableCount, 'updateable')}
+      ${metric('本地模块', localCount, 'local')}
+      ${metric('需要处理', attention.length, 'attention')}
+    </section>` : `<div class="workspace-panel welcome">${relayWave}${onboarding}</div>`}
+    ${attention.length ? `<section class="workspace-section">
+      <div class="workspace-section-heading"><h2>需要处理</h2><button class="text-button" data-action="show-attention">查看全部<span class="symbol" data-symbol="chevron.right"></span></button></div>
+      <div class="workspace-panel">${issueRows}</div></section>` : ''}
+    <section class="workspace-section"><div class="workspace-section-heading"><h2>最近活动</h2><button class="text-button" data-action="show-activity">全部记录<span class="symbol" data-symbol="chevron.right"></span></button></div><div class="workspace-panel">${historyMarkup(workspace.recentHistory || [], { moduleIDs })}</div></section>
+    <section class="workspace-section">
+      <div class="workspace-section-heading"><h2>发布去向</h2><span>在 Mac 设置中管理</span></div>
+      <div class="workspace-panel">
+        ${localTargets}
+        ${target('GitHub 分发', 'network', targets.publishToGitHub, workspace.githubRepository || '连接仓库以分发模块', workspace.githubBranch ? `分支 ${workspace.githubBranch}` : '配置仓库后可自动发布更新')}
+        <div class="operation-buttons"><button class="button" data-action="publish-selected">发布所选模块</button><button class="button" data-action="publish-github" ${targets.publishToGitHub ? '' : 'disabled'}>预览发布到 GitHub</button><button class="button" data-action="publish-results">上次发布结果</button></div>
+      </div>
+    </section>`;
   }
 
   function publicationSelectionMarkup(modules, selectedIDs) {
@@ -305,7 +341,7 @@
     const clientPill = `<span class="meta-pill accent">${escapeHTML(module.outputFormatTitle || 'Surge')}</span>`;
     const sourcePill = `<span class="meta-pill">${escapeHTML(module.initialSourceTitle || '模块来源')}</span>`;
     const categoryPill = module.category ? `<span class="meta-pill">${escapeHTML(module.category)}</span>` : '';
-    return `<header class="module-heading"><div class="module-heading-title"><span class="module-hero-icon">${icon}</span><div><h1>${escapeHTML(module.name)}</h1><div class="module-pills">${clientPill}${sourcePill}${categoryPill}</div></div></div><div class="module-heading-meta"><span class="status-label ${module.localOutputError || module.state === 'failed' ? 'error' : module.state === 'current' ? 'success' : 'neutral'}">${escapeHTML(logic.moduleStatusTitle(module))}</span><span>更新于 ${escapeHTML(formatDate(module.lastUpdatedAt, '尚未更新'))}</span><div class="module-heading-actions"><button class="button" data-action="version-history">版本历史</button><button class="button" data-action="publish-selected">发布此模块</button>${(module.storageTargets || []).length > 1 && !module.hasSyncConflict ? '<button class="button" data-action="compare-sync">比较两端</button>' : ''}<button class="button primary" data-action="update-module" title="${escapeAttribute(cooling ? `服务器冷却至 ${formatDate(module.serverRetryAfter)}，手动更新也需等待` : '更新模块')}" ${activity.isWorking || cooling ? 'disabled' : ''}><span class="symbol" data-symbol="refresh"></span>${cooling ? '服务器冷却中' : '更新模块'}</button></div></div></header>`;
+    return `<header class="module-heading"><div class="module-heading-title"><span class="module-hero-icon">${icon}</span><div><h1>${escapeHTML(module.name)}</h1><div class="module-pills">${clientPill}${sourcePill}${categoryPill}</div></div></div><div class="module-heading-meta"><span class="status-label ${module.localOutputError || module.state === 'failed' ? 'error' : module.state === 'current' ? 'success' : 'neutral'}">${escapeHTML(logic.moduleStatusTitle(module))}</span><span>${module.lastUpdatedAt ? '更新于 ' : ''}${escapeHTML(formatDate(module.lastUpdatedAt, '尚未更新'))}</span><div class="module-heading-actions"><button class="button" data-action="version-history">版本历史</button><button class="button" data-action="publish-selected">发布此模块</button>${(module.storageTargets || []).length > 1 && !module.hasSyncConflict ? '<button class="button" data-action="compare-sync">比较两端</button>' : ''}<button class="button primary" data-action="update-module" title="${escapeAttribute(cooling ? `服务器冷却至 ${formatDate(module.serverRetryAfter)}，手动更新也需等待` : '更新模块')}" ${activity.isWorking || cooling ? 'disabled' : ''}><span class="symbol" data-symbol="refresh"></span>${cooling ? '服务器冷却中' : '更新模块'}</button></div></div></header>`;
   }
 
   global.SurgeRelayWebMarkup = {

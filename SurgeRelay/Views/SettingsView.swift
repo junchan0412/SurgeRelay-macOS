@@ -52,14 +52,9 @@ struct SettingsView: View {
         } detail: {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
-                    Image(systemName: model.settingsPage.systemImage)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Design.Palette.accent)
-                        .frame(width: 30, height: 30)
-                        .background(Design.Palette.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.settingsPage.title)
-                            .font(.system(size: 18, weight: .bold))
+                            .font(Design.pageTitle)
                         Text(pageDescription)
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)

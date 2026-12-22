@@ -90,7 +90,8 @@ struct ModulesView: View {
     private func showModules(_ filter: ModuleFilter) {
         sidebarFilter = filter
         searchText = ""
-        if let first = sortOrder.sorted(model.modules).first(where: { filter.matches($0) }) {
+        let matches = sortOrder.sorted(model.modules.filter(filter.matches))
+        if let first = ModuleSidebarSectionPlanner.sections(for: matches).first?.modules.first {
             model.selectedModuleID = first.id
         }
         columnVisibility = .all
@@ -128,6 +129,16 @@ struct ModulesView: View {
             )
         }
         .navigationTitle("Surge Relay")
+        .onChange(of: model.selectedModuleID) { previous, current in
+            guard previous == nil || previous == AppModel.overviewSelectionID || previous == AppModel.activitySelectionID,
+                  let module = model.modules.first(where: { $0.id == current }) else { return }
+            if !sidebarFilter.matches(module) { sidebarFilter = .all }
+            if !normalizedSearchText.isEmpty,
+               !sidebarPresentation.sections.contains(where: { $0.modules.contains { $0.id == current } }) {
+                searchText = ""
+            }
+            columnVisibility = .all
+        }
         .task(id: contentIndexToken) { await rebuildContentIndex() }
         .task(id: sidebarRefreshToken) { await rebuildSidebarPresentation() }
         .sheet(item: $editorRoute) { route in

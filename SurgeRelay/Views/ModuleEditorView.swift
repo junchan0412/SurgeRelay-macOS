@@ -51,15 +51,15 @@ struct ModuleEditorView: View {
         VStack(spacing: 0) {
             SheetHeader(
                 module == nil ? "添加模块" : "编辑模块",
-                subtitle: "更新地址可随时调整；输出相对路径与稳定订阅地址保持不变。",
+                subtitle: module == nil ? "粘贴更新地址后，系统会尝试自动填写模块名称。" : "更改更新地址不会改变输出路径和订阅地址。",
                 systemImage: module == nil ? "plus.square.on.square" : "slider.horizontal.3"
             )
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    editorPreviewCard
                     sourceSection
                     basicInfoSection
+                    editorPreviewCard
                     publishingSection
                     refreshPolicySection
                     DisclosureGroup("自定义图标") {

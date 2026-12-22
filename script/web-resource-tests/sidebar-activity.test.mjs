@@ -2,21 +2,11 @@ import assert from 'node:assert/strict';
 import { activityHelpers, logic, sidebarHelpers } from './harness.mjs';
 
 const sidebarLabel = { textContent: '' };
-const sidebarToggle = { checked: false };
-const sidebarRow = {
-  classList: {
-    disabled: null,
-    toggle(name, value) {
-      if (name === 'disabled') this.disabled = value;
-    }
-  },
-  querySelector(selector) {
-    return selector === '[data-module-toggle]' ? sidebarToggle : null;
-  }
-};
+const scopeLabel = { textContent: '' };
 const sidebarUI = {
   search: { value: '' },
   filterRow: { hidden: true },
+  scopeFilter: { hidden: true, setAttribute() {}, querySelector: () => scopeLabel },
   failureFilter: {
     hidden: true,
     attrs: {},
@@ -35,11 +25,10 @@ const sidebarUI = {
   summarySubtitle: { textContent: '' },
   list: {
     innerHTML: '',
-    querySelectorAll: () => [],
-    querySelector: selector => selector.includes('module-1') ? sidebarRow : null
+    querySelectorAll: () => []
   }
 };
-let sidebarState = {
+const sidebarState = {
   combined: { isEnabled: true, enabledCount: 1 },
   modules: [{
     id: 'module-1',
@@ -70,16 +59,24 @@ assert.match(sidebarUI.list.innerHTML, /Failed Module/);
 sidebarController.toggleFailuresOnly();
 assert.equal(sidebarFailuresOnly, true);
 assert.equal(sidebarUI.failureFilter.attrs['aria-pressed'], 'true');
-sidebarState = {
-  combined: { isEnabled: true, enabledCount: 1 },
-  modules: [{ ...sidebarState.modules[0], isEnabled: true }]
-};
-sidebarController.patchLive();
-assert.equal(sidebarToggle.checked, false);
-assert.equal(sidebarRow.classList.disabled, null);
+sidebarController.setScope('local');
+sidebarController.render();
+assert.equal(sidebarFailuresOnly, false);
+assert.equal(sidebarUI.scopeFilter.hidden, false);
+assert.equal(scopeLabel.textContent, '本地模块');
+assert.match(sidebarUI.list.innerHTML, /没有符合筛选的模块/);
+sidebarController.resetWorkspace();
+sidebarController.render();
+assert.equal(sidebarUI.scopeFilter.hidden, true);
+assert.match(sidebarUI.list.innerHTML, /Failed Module/);
 
 const activityCancelLabel = { textContent: '' };
+const workspaceRefresh = {
+  disabled: false,
+  setAttribute(name, value) { this[name] = value; }
+};
 const activityUI = {
+  detail: { querySelector: selector => selector === '[data-action="update-all"]' ? workspaceRefresh : null },
   status: { textContent: '' },
   refresh: {
     disabled: false,
@@ -118,6 +115,9 @@ activityController.render();
 assert.match(activityUI.status.textContent, /更新模块/);
 assert.equal(activityUI.refresh.disabled, true);
 assert.equal(activityUI.refresh.attrs['aria-label'], '无法更新：正在执行任务');
+assert.equal(workspaceRefresh.disabled, true);
+assert.equal(workspaceRefresh.title, '正在执行任务');
+assert.equal(workspaceRefresh['aria-label'], '无法更新：正在执行任务');
 assert.equal(activityUI.cancelActivity.hidden, false);
 assert.equal(activityUI.cancelActivity.disabled, false);
 assert.equal(activityCancelLabel.textContent, '取消');
@@ -137,6 +137,9 @@ activityState = {
 };
 activityController.render();
 assert.equal(activityUI.refresh.disabled, false);
+assert.equal(workspaceRefresh.disabled, false);
+assert.equal(workspaceRefresh.title, '更新全部');
+assert.equal(workspaceRefresh['aria-label'], '更新全部');
 assert.equal(activityUI.cancelActivity.hidden, true);
 assert.equal(activityUI.percent.textContent, '');
 assert.equal(activityUI.progressTrack.hidden, true);

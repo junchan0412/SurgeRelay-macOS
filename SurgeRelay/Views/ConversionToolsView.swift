@@ -45,8 +45,8 @@ struct ConversionToolsView: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("转换工具")
-                    .font(.system(size: 22, weight: .bold))
-                Text("单次转换规则集或独立脚本，直接对比输入与目标客户端产物。")
+                    .font(Design.pageTitle)
+                Text("转换规则集或脚本，对照原文与结果。")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }

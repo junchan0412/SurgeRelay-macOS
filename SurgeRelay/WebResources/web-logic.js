@@ -18,7 +18,7 @@
 
   function moduleListSignature(module) {
     return JSON.stringify([
-      module.id, module.name, module.sourceURL, module.initialSourceURL, module.updateSourceURL,
+      module.id, module.name, module.isUpdateable, module.sourceURL, module.initialSourceURL, module.updateSourceURL,
       module.sourceFormatTitle, module.outputFormat, module.outputFormatTitle, module.category, module.outputFileName, module.outputFolder, module.publishedRelativePath,
       module.storageLocation, module.storageLocationTitle, module.storageLocationDetail, module.initialSourceTitle,
       module.storageTargets, module.hasOverrideConflict, module.hasSyncConflict, module.syncConflictLocalUpdatedAt, module.syncConflictGitHubUpdatedAt,
@@ -118,10 +118,20 @@
     };
   }
 
+  function matchesScope(module, scope) {
+    if (scope === 'local') return (module.storageTargets || [module.storageLocation]).includes('local');
+    if (scope === 'updateable') {
+      if (typeof module.isUpdateable === 'boolean') return module.isUpdateable;
+      const source = module.updateSourceURL || module.initialSourceURL || module.sourceURL || '';
+      return /^file:/i.test(source) || isValidHTTPURL(source);
+    }
+    return true;
+  }
+
   function sidebarModules(modules, options = {}) {
     const failuresOnly = Boolean(options.failuresOnly);
     return (modules || []).filter(module =>
-      (!failuresOnly || isFailedModule(module)) &&
+      matchesScope(module, options.scope) && (!failuresOnly || isFailedModule(module)) &&
       moduleMatchesSearch(module, options.query)
     );
   }
@@ -370,6 +380,7 @@
     failedModuleCount,
     isFailedModule,
     sidebarFailureFilterState,
+    matchesScope,
     sidebarModules,
     sidebarEmptyText,
     activeStageSummary, activityPresentation,

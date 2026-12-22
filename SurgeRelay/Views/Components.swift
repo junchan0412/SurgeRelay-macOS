@@ -81,23 +81,9 @@ struct ModuleIconView: View {
     private var placeholder: some View {
         Image(systemName: placeholderSymbol)
             .font(.system(size: size * 0.44, weight: .medium))
-            .foregroundStyle(Design.Palette.accent.opacity(0.85))
+            .foregroundStyle(size >= 40 ? Design.Palette.accent : Design.Palette.icon)
             .frame(width: size, height: size)
-            .background(
-                LinearGradient(
-                    colors: [
-                        Design.Palette.accent.opacity(0.14),
-                        Design.Palette.accent.opacity(0.06)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                in: iconShape
-            )
-            .overlay {
-                iconShape
-                    .strokeBorder(Design.Palette.accent.opacity(0.16), lineWidth: Design.Separator.hairline)
-            }
+            .background(size >= 40 ? Design.Palette.accent.opacity(0.10) : Design.Palette.elevated, in: iconShape)
     }
 
     private var placeholderSymbol: String {
@@ -142,11 +128,7 @@ struct StatusPill: View {
         .foregroundStyle(color)
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .background(color.opacity(0.11), in: Capsule())
-        .overlay {
-            Capsule()
-                .strokeBorder(color.opacity(0.22), lineWidth: Design.Separator.hairline)
-        }
+        .background(color.opacity(0.10), in: Capsule())
         .contentTransition(.opacity)
         .animation(.snappy(duration: 0.18), value: state)
         .help(title)
@@ -297,24 +279,32 @@ struct SheetActionFooter<Content: View>: View {
 
 enum Design {
     enum Palette {
-        static let accent = adaptive(0x2563EB, 0x60A5FA)
-        static let canvas = adaptive(0xF6F7FA, 0x16171B)
-        static let surface = adaptive(0xFFFFFF, 0x202228)
-        static let elevated = adaptive(0xEEF1F6, 0x282B33)
-        static let codeBackground = adaptive(0xFAFBFC, 0x131418)
-        static let codeGutter = adaptive(0xF1F3F6, 0x191B20)
-        static let stroke = adaptive(0xE2E6EE, 0x30343E)
-        static let rowDivider = adaptive(0xECEFF4, 0x2A2D36)
-        static let icon = adaptive(0x646A73, 0x9CA3AF)
-        static let success = adaptive(0x15803D, 0x4ADE80)
-        static let warning = adaptive(0xB45309, 0xFBBF24)
-        static let error = adaptive(0xDC2626, 0xF87171)
+        static let nsCanvas = adaptiveNSColor(light: 0xF6F7FA, dark: 0x12141B)
+        static let nsCodeBackground = adaptiveNSColor(light: 0xFAFBFE, dark: 0x101219)
+        static let nsCodeGutter = adaptiveNSColor(light: 0xF0F2F7, dark: 0x181B24)
+        static let nsStroke = adaptiveNSColor(light: 0xE1E4EC, dark: 0x343846)
+        static let nsAccent = adaptiveNSColor(light: 0x4054D6, dark: 0xA6B2FF)
 
-        static let nsCanvas = adaptiveNSColor(light: 0xF6F7FA, dark: 0x16171B)
-        static let nsCodeBackground = adaptiveNSColor(light: 0xFAFBFC, dark: 0x131418)
-        static let nsCodeGutter = adaptiveNSColor(light: 0xF1F3F6, dark: 0x191B20)
-        static let nsStroke = adaptiveNSColor(light: 0xE2E6EE, dark: 0x30343E)
-        static let nsAccent = adaptiveNSColor(light: 0x2563EB, dark: 0x60A5FA)
+        static let accent = Color(nsColor: nsAccent)
+        static let canvas = Color(nsColor: nsCanvas)
+        static let codeBackground = Color(nsColor: nsCodeBackground)
+        static let codeGutter = Color(nsColor: nsCodeGutter)
+        static let stroke = Color(nsColor: nsStroke)
+        static let surface = adaptive(0xFFFFFF, 0x1E212C)
+        static let elevated = adaptive(0xEEF0F5, 0x292D3B)
+        static let rowDivider = adaptive(0xEDEFF5, 0x2D313E)
+        static let selection = adaptive(0xE8EBFC, 0x323852)
+        static let label = adaptive(0x191E30, 0xF2F3FA)
+        static let secondaryLabel = adaptive(0x555F75, 0xB6BDD1)
+        static let icon = adaptive(0x616B83, 0xB6BDD1)
+        static let success = adaptive(0x426389, 0x9CBDE6)
+        static let warning = adaptive(0xA45108, 0xFFC078)
+        static let error = adaptive(0xC63647, 0xFF8895)
+
+        static let panelStart = adaptive(0x1B2343, 0x222943)
+        static let panelEnd = adaptive(0x343F81, 0x333D76)
+        static let panelLabel = Color(red: 0.843, green: 0.871, blue: 0.992)
+        static let panelWarning = Color(red: 1, green: 0.784, blue: 0.506)
 
         private static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
             Color(nsColor: adaptiveNSColor(light: light, dark: dark))
@@ -351,14 +341,7 @@ enum Design {
         static let large: CGFloat = 14
     }
 
-    enum Shadow {
-        static let card = Color.black.opacity(0.05)
-        static let cardRadius: CGFloat = 5
-        static let cardY: CGFloat = 1.5
-        static let raised = Color.black.opacity(0.09)
-        static let raisedRadius: CGFloat = 9
-        static let raisedY: CGFloat = 3
-    }
+    static let pageTitle = Font.system(size: 26, weight: .bold)
 
     enum Separator {
         static let color = Design.Palette.stroke
@@ -371,7 +354,7 @@ enum Design {
         static let labelWidth: CGFloat = 112
         static let iconWidth: CGFloat = 18
         static let spacing: CGFloat = 10
-        static let verticalPadding: CGFloat = 9
+        static let verticalPadding: CGFloat = 11
         static let separatorInset: CGFloat = 28
     }
 
@@ -432,19 +415,17 @@ struct GroupedCardStack<Content: View>: View {
 }
 
 extension View {
-    /// Crisp native macOS grouped card surface with subtle border and elevation.
     func detailCard(radius: CGFloat = Design.Card.radius) -> some View {
         background(Design.Palette.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(Design.Palette.stroke, lineWidth: 1)
+                    .strokeBorder(Design.Palette.stroke, lineWidth: 0.5)
+                    .allowsHitTesting(false)
             }
-            .shadow(color: Design.Shadow.card, radius: Design.Shadow.cardRadius, x: 0, y: Design.Shadow.cardY)
     }
 
-    /// Interactive card variant: lifts slightly on hover.
-    func hoverableCard(radius: CGFloat = Design.Card.radius) -> some View {
-        modifier(HoverableCardModifier(radius: radius))
+    func hoverHighlight(color: Color = Design.Palette.accent) -> some View {
+        modifier(HoverHighlight(color: color))
     }
 
     /// Kept for explicit opt-in separators where needed.
@@ -458,22 +439,16 @@ extension View {
     }
 }
 
-private struct HoverableCardModifier: ViewModifier {
-    var radius: CGFloat
+private struct HoverHighlight: ViewModifier {
+    let color: Color
+    @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
 
     func body(content: Content) -> some View {
         content
-            .detailCard(radius: radius)
-            .scaleEffect(isHovered ? 1.006 : 1)
-            .shadow(
-                color: isHovered ? Design.Shadow.raised : Design.Shadow.card,
-                radius: isHovered ? Design.Shadow.raisedRadius : Design.Shadow.cardRadius,
-                x: 0,
-                y: isHovered ? Design.Shadow.raisedY : Design.Shadow.cardY
-            )
+            .background(color.opacity(isEnabled && isHovered ? 0.09 : 0), in: RoundedRectangle(cornerRadius: Design.Radius.medium))
             .onHover { isHovered = $0 }
-            .animation(.snappy(duration: 0.16), value: isHovered)
+            .animation(.easeOut(duration: 0.14), value: isHovered)
     }
 }
 
@@ -499,17 +474,8 @@ struct MetadataPill: View {
                 .lineLimit(1)
         }
         .foregroundStyle(tint ?? .secondary)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(
-            tint == nil ? Design.Palette.elevated : (tint ?? .primary).opacity(0.11),
-            in: Capsule()
-        )
-        .overlay {
-            Capsule().strokeBorder(
-                tint == nil ? Design.Palette.stroke : (tint ?? .primary).opacity(0.22),
-                lineWidth: 1
-            )
-        }
+        .padding(.horizontal, tint == nil ? 0 : 6)
+        .padding(.vertical, 2)
+        .background((tint ?? .clear).opacity(0.09), in: RoundedRectangle(cornerRadius: 5))
     }
 }

@@ -3,6 +3,23 @@
     <channel>
         <title>Surge Relay</title>
         <item>
+            <title>3.8.0</title>
+            <pubDate>Wed, 23 Dec 2026 02:35:33 +0800</pubDate>
+            <link>https://github.com/junchan0412/SurgeRelay-macOS/releases/tag/v3.8.0</link>
+            <sparkle:version>124</sparkle:version>
+            <sparkle:shortVersionString>3.8.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# Surge Relay 3.8.0
+
+
+- macOS 和 Web 工作台换用瓷白与墨蓝背景，靛蓝突出主要操作。列表图标和分隔线更轻，警告和失败分别用琥珀色、珊瑚红及文字标识。
+- 点击工作台上的模块数量，即可查看全部、可更新、本地或需要处理的模块。从最近活动可直接打开对应模块。
+- 侧栏集中提供搜索和筛选。更新失败、本地输出异常、编辑冲突和同步冲突都能在“待处理”中找到。模块详情优先显示常用操作，来源与校验信息可按需展开。
+- 改进手机浏览器的模块导航。从工作台筛选后直接进入列表，返回时保留滚动位置和键盘焦点。
+]]></description>
+            <enclosure url="https://github.com/junchan0412/SurgeRelay-macOS/releases/download/v3.8.0/Surge-Relay-3.8.0.app.zip" length="12436402" type="application/zip" sparkle:edSignature="dsCZQ21vvhhGw3wzeeTOfBUMtGkc3XzGEe7J7UiiU+GaroXz4ATFH0uTzWDI4RbPR/zB/pVvJPVkam+pramJAQ=="/>
+        </item>
+        <item>
             <title>3.7.0</title>
             <pubDate>Tue, 22 Dec 2026 01:07:22 +0800</pubDate>
             <link>https://github.com/junchan0412/SurgeRelay-macOS/releases/tag/v3.7.0</link>

@@ -85,6 +85,7 @@ enum WebManagementStateBuilder {
             sourceURL: module.sourceURL,
             initialSourceURL: module.initialSourceURL,
             updateSourceURL: module.updateSourceURL,
+            isUpdateable: ModuleRefreshPlanner.isUpdateable(module),
             sourceFormat: module.sourceFormat.rawValue,
             sourceFormatTitle: module.sourceFormatDisplayTitle,
             outputFormat: module.outputFormat.rawValue,

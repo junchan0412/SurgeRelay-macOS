@@ -51,11 +51,12 @@ struct ModuleSidebarToolbarContent: View {
 
     private var addModuleButton: some View {
         Button(action: addModule) {
-            Label("添加", systemImage: "plus")
+            Label("添加模块", systemImage: "plus")
                 .font(.system(size: 12, weight: .medium))
                 .padding(.horizontal, 9)
                 .padding(.vertical, 4)
-                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .foregroundStyle(Design.Palette.accent)
+                .hoverHighlight()
         }
         .buttonStyle(.plain)
         .keyboardShortcut("n", modifiers: .command)
@@ -71,7 +72,8 @@ struct ModuleSidebarToolbarContent: View {
             Image(systemName: "arrow.clockwise")
                 .font(.system(size: 12, weight: .medium))
                 .frame(width: 26, height: 24)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .contentShape(Rectangle())
+                .hoverHighlight()
         }
         .buttonStyle(.plain)
         .keyboardShortcut("r", modifiers: .command)
@@ -89,7 +91,8 @@ struct ModuleSidebarToolbarContent: View {
             Image(systemName: "square.and.arrow.up")
                 .font(.system(size: 12, weight: .medium))
                 .frame(width: 26, height: 24)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .contentShape(Rectangle())
+                .hoverHighlight()
         }
         .buttonStyle(.plain)
         .keyboardShortcut("p", modifiers: [.command, .shift])
@@ -116,7 +119,8 @@ struct ModuleSidebarToolbarContent: View {
             Image(systemName: "ellipsis.circle")
                 .font(.system(size: 13, weight: .medium))
                 .frame(width: 26, height: 24)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .contentShape(Rectangle())
+                .hoverHighlight()
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)

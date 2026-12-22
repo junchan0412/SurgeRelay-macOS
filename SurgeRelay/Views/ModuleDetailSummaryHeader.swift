@@ -23,125 +23,69 @@ struct ModuleDetailSummaryHeader: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top, spacing: 14) {
-                    ModuleIconView(module: module, size: 48)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(module.name)
-                            .font(.system(size: 20, weight: .bold))
-                            .lineLimit(2)
-                            .textSelection(.enabled)
-                            .help(module.name)
-
-                        HStack(spacing: 6) {
-                            StatusPill(state: module.state)
-                            MetadataPill(module.outputFormat.title, tint: Design.Palette.accent)
-                            MetadataPill(module.initialSource.title, systemImage: module.initialSource.systemImage)
-                            if !module.category.isEmpty {
-                                MetadataPill(module.category, systemImage: "tag")
-                            }
-                            if let date = module.lastUpdatedAt {
-                                Text("更新于 \(date.formatted(date: .abbreviated, time: .shortened))")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .help(date.formatted(date: .long, time: .standard))
-                            }
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 16) {
+                ModuleIconView(module: module, size: 52)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(module.name)
+                        .font(Design.pageTitle)
+                        .lineLimit(2)
+                        .textSelection(.enabled)
+                        .help(module.name)
+                    HStack(spacing: 10) {
+                        StatusPill(state: module.state)
+                        Text(module.outputFormat.title).fixedSize()
+                        if !module.category.isEmpty {
+                            Label(module.category, systemImage: "tag").lineLimit(1)
+                        }
+                        if let date = module.lastUpdatedAt {
+                            Text("更新于 \(date.formatted(date: .abbreviated, time: .shortened))")
+                                .lineLimit(1)
+                                .help(date.formatted(date: .long, time: .standard))
                         }
                     }
-                    Spacer(minLength: 0)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
                 }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 8) {
+                primaryActions
+                Button("查看内容", systemImage: "curlybraces", action: onOpenPreview)
+                    .buttonStyle(.bordered)
+                Spacer(minLength: 0)
+                moreMenu
+            }
+            .controlSize(.regular)
 
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
-                        primaryActions
-                        secondaryActions
-                        Spacer(minLength: 4)
-                        moreMenu
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) {
-                            primaryActions
-                            Spacer(minLength: 0)
-                            moreMenu
-                        }
-                        HStack(spacing: 8) {
-                            secondaryActions
-                        }
-                    }
+            if !model.updateAdmission(for: module).isAccepted && !model.isWorking {
+                Label(model.updateAdmission(for: module).message, systemImage: "clock")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            DisclosureGroup {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("\(module.initialSource.title) · \(module.sourceFormatDisplayTitle)", systemImage: module.initialSource.systemImage)
+                    Label(isNative ? "原生直通" : "通过 Script-Hub 转换为 \(module.outputFormat.title)", systemImage: "arrow.triangle.2.circlepath")
+                    Label(outputDetail, systemImage: module.displayStorageLocationSystemImage).textSelection(.enabled)
                 }
-                .controlSize(.regular)
-
-                if !model.updateAdmission(for: module).isAccepted && !model.isWorking {
-                    Label(model.updateAdmission(for: module).message, systemImage: "clock")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 8)
+            } label: {
+                HStack(spacing: 10) {
+                    Text(source?.isFileURL == true ? "本地源文件" : source?.host() ?? "尚未配置")
+                        .lineLimit(1).truncationMode(.middle)
+                    Image(systemName: "arrow.right").accessibilityHidden(true)
+                    Text(outputTitle)
                 }
             }
-            .padding(18)
-
-            Rectangle()
-                .fill(Design.Separator.rowColor)
-                .frame(height: 1)
-
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 0) {
-                    flowStep(
-                        "来源",
-                        symbol: module.initialSource.systemImage,
-                        value: source?.isFileURL == true ? "本地源文件" : source?.host() ?? "尚未配置",
-                        detail: module.sourceFormatDisplayTitle
-                    )
-                    verticalDivider
-                    flowStep(
-                        "转换引擎",
-                        symbol: "arrow.triangle.2.circlepath",
-                        value: isNative ? "原生直通" : "Script-Hub",
-                        detail: isNative ? "\(module.outputFormat.title) 原生兼容" : "转换为 \(module.outputFormat.title)"
-                    )
-                    verticalDivider
-                    flowStep(
-                        "产物去向",
-                        symbol: module.displayStorageLocationSystemImage,
-                        value: outputTitle,
-                        detail: outputDetail
-                    )
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    flowStep(
-                        "来源",
-                        symbol: module.initialSource.systemImage,
-                        value: source?.isFileURL == true ? "本地源文件" : source?.host() ?? "尚未配置",
-                        detail: module.sourceFormatDisplayTitle
-                    )
-                    flowStep(
-                        "转换引擎",
-                        symbol: "arrow.triangle.2.circlepath",
-                        value: isNative ? "原生直通" : "Script-Hub",
-                        detail: isNative ? "\(module.outputFormat.title) 原生兼容" : "转换为 \(module.outputFormat.title)"
-                    )
-                    flowStep(
-                        "产物去向",
-                        symbol: module.displayStorageLocationSystemImage,
-                        value: outputTitle,
-                        detail: outputDetail
-                    )
-                }
-                .padding(.vertical, 8)
-            }
-            .background(Design.Palette.elevated.opacity(0.35))
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .padding(12)
+            .background(Design.Palette.elevated, in: RoundedRectangle(cornerRadius: Design.Radius.medium))
         }
-        .clipShape(RoundedRectangle(cornerRadius: Design.Radius.large, style: .continuous))
-        .detailCard(radius: Design.Radius.large)
-    }
-
-    private var verticalDivider: some View {
-        Rectangle()
-            .fill(Design.Separator.rowColor)
-            .frame(width: 1)
-            .padding(.vertical, 10)
     }
 
     @ViewBuilder
@@ -159,22 +103,13 @@ struct ModuleDetailSummaryHeader: View {
             .accessibilityIdentifier("module-detail.edit")
     }
 
-    @ViewBuilder
-    private var secondaryActions: some View {
-        Button("查看内容", systemImage: "curlybraces", action: onOpenPreview)
-            .buttonStyle(.bordered)
-
-        Button("版本历史", systemImage: "clock.arrow.circlepath", action: onShowVersionHistory)
-            .buttonStyle(.bordered)
-            .disabled(model.isWorking)
-
-        Button("发布检查", systemImage: "checkmark.shield", action: onShowLint)
-            .buttonStyle(.bordered)
-            .disabled(model.isWorking)
-    }
-
     private var moreMenu: some View {
         Menu {
+            Button("版本历史", systemImage: "clock.arrow.circlepath", action: onShowVersionHistory)
+                .disabled(model.isWorking)
+            Button("发布检查", systemImage: "checkmark.shield", action: onShowLint)
+                .disabled(model.isWorking)
+            Divider()
             Button("发布此模块", systemImage: "square.and.arrow.up") {
                 Task { _ = await model.publishModules(moduleIDs: [module.id]) }
             }
@@ -215,29 +150,6 @@ struct ModuleDetailSummaryHeader: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help("更多模块操作")
-    }
-
-    private func flowStep(_ title: String, symbol: String, value: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label(title, systemImage: symbol)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Design.Palette.accent)
-            Text(value)
-                .font(.system(size: 13, weight: .semibold))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(value)
-            Text(detail)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(detail)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
     }
 
     private func copyToPasteboard(_ text: String) {

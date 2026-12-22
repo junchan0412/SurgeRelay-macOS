@@ -36,13 +36,7 @@ struct ActivityHistoryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("活动记录")
-                            .font(.system(size: 22, weight: .bold))
-                        Text("查看每次更新、缓存回退与发布产物变更。")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                    }
+                    Text("活动记录").font(Design.pageTitle)
                     Spacer()
                     Text(isSearching ? "正在搜索…" : request.query.isEmpty
                          ? "\(entries.count) 条记录"
@@ -50,9 +44,6 @@ struct ActivityHistoryView: View {
                         .font(.system(size: 12, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Design.Palette.elevated, in: Capsule())
                         .accessibilityIdentifier("activity.result-count")
                 }
 
@@ -276,9 +267,9 @@ struct ActivityHistoryRow: View {
         switch entry.outcome {
         case .failed: "exclamationmark.triangle.fill"
         case .cachedAfterFailure: "clock.arrow.circlepath"
-        case .updated: "arrow.down.circle.fill"
-        case .published: "arrow.up.circle.fill"
-        case .unchanged: "checkmark.circle.fill"
+        case .updated: "checkmark"
+        case .published: "square.and.arrow.up"
+        case .unchanged: "equal"
         }
     }
 
@@ -323,7 +314,7 @@ struct ActivityHistoryRow: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(color)
                 .frame(width: 26, height: 26)
-                .background(color.opacity(0.11), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .background(color.opacity(0.11), in: Circle())
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 5) {
@@ -332,15 +323,19 @@ struct ActivityHistoryRow: View {
                         .font(.system(size: 13, weight: .semibold))
                         .lineLimit(showsDetails ? 2 : 1)
                         .help(entry.moduleName)
-                    MetadataPill(
-                        entry.outcome.title,
-                        tint: entry.outcome == .unchanged ? nil : color
-                    )
+                    if entry.outcome == .failed || entry.outcome == .cachedAfterFailure {
+                        MetadataPill(entry.outcome.title, tint: color)
+                    } else {
+                        Text(entry.outcome.title)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(color)
+                            .fixedSize()
+                    }
                     Spacer(minLength: 8)
                     Text(entry.date, format: .dateTime.month(.twoDigits).day().hour().minute())
                         .font(.system(size: 11))
                         .monospacedDigit()
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .fixedSize()
                         .help(entry.date.formatted(date: .long, time: .standard))
                 }

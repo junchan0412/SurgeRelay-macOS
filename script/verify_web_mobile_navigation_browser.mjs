@@ -22,6 +22,7 @@ try {
   await selected.click();
   await page.waitForFunction(() => document.body.classList.contains('has-selection'));
   assert.equal(new URL(page.url()).searchParams.get('module'), moduleID);
+  assert.equal(await page.evaluate(() => scrollY), 0, 'opening a module from a long list must show its heading');
   assert.equal(await page.locator('#detail').evaluate(element => element.contains(document.activeElement)), true);
   await page.locator('#detail-tab-info').focus();
   await page.keyboard.press('ArrowRight');
@@ -63,6 +64,17 @@ try {
   await page.waitForTimeout(100);
   assert.equal(await page.locator('#search-input').evaluate(element => element === document.activeElement), true);
   report.checks.push('Command-K from mobile detail keeps focus on search rather than restoring the former module focus');
+  fixture.setDualTarget('module-0');
+  await page.reload();
+  await rows.first().waitFor();
+  await page.locator('#overview-button').click();
+  await page.locator('[data-scope="local"]').click();
+  await page.waitForFunction(() => document.activeElement?.closest('.module-row')?.dataset.id === 'module-0');
+  assert.equal(await rows.count(), 1);
+  await page.locator('#scope-filter').click();
+  assert.equal(await rows.count(), 100);
+  assert.equal(await rows.first().evaluate(row => row === document.activeElement), true);
+  report.checks.push('Overview filters focus the first matching module without opening search, and clearing restores all rows');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   assert.deepEqual(report.pageErrors, []);
   await context.close();

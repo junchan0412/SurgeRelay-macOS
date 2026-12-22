@@ -12,6 +12,7 @@
     const setFailuresOnly = options.setFailuresOnly || (() => {});
     const documentRef = options.document || global.document;
     const selectItem = options.selectItem || (() => {});
+    let scope = 'all';
     let visibleIDs = [];
     let renderedRows = new Map();
     let rowElements = new Map();
@@ -24,28 +25,35 @@
       if (ui.clearSearch) ui.clearSearch.hidden = !ui.search.value;
       const filterState = logic.sidebarFailureFilterState(state.modules, getFailuresOnly());
       setFailuresOnly(filterState.failuresOnly);
-      ui.filterRow.hidden = !filterState.isVisible;
+      const scoped = scope !== 'all';
+      ui.filterRow.hidden = !filterState.isVisible && !scoped;
+      if (ui.scopeFilter) {
+        ui.scopeFilter.hidden = !scoped;
+        const label = scope === 'local' ? '本地模块' : '可更新';
+        ui.scopeFilter.querySelector('span').textContent = label;
+        ui.scopeFilter.setAttribute('aria-label', '清除筛选，' + label);
+      }
       ui.failureFilter.hidden = !filterState.isVisible;
       ui.failureFilter.setAttribute('aria-pressed', filterState.failuresOnly ? 'true' : 'false');
       const failureFilterLabel = ui.failureFilter.querySelector('span:last-child');
       if (failureFilterLabel) failureFilterLabel.textContent = filterState.label;
       const modules = logic.sidebarModules(state.modules, {
-        query,
+        query, scope,
         failuresOnly: filterState.failuresOnly
       });
       const selectedID = getSelectedID();
       const count = documentRef?.querySelector?.('#module-count');
-      const resultCount = query || filterState.failuresOnly ? `${modules.length} / ${state.modules.length}` : String(modules.length);
+      const resultCount = query || scoped || filterState.failuresOnly ? `${modules.length} / ${state.modules.length}` : String(modules.length);
       if (count) count.textContent = resultCount;
       if (ui.searchStatus) {
-        const message = query || filterState.failuresOnly ? `找到 ${modules.length} 个模块，共 ${state.modules.length} 个` : '';
+        const message = query || scoped || filterState.failuresOnly ? `找到 ${modules.length} 个模块，共 ${state.modules.length} 个` : '';
         if (ui.searchStatus.textContent !== message) ui.searchStatus.textContent = message;
       }
       for (const [element, id] of [[ui.overview, 'overview'], [ui.history, 'activity'], [ui.tools, 'tools']]) {
         element?.classList.toggle('selected', selectedID === id);
         element?.setAttribute('aria-current', selectedID === id ? 'page' : 'false');
       }
-      const emptyText = logic.sidebarEmptyText({ query, failuresOnly: filterState.failuresOnly });
+      const emptyText = scoped && !query ? "没有符合筛选的模块" : logic.sidebarEmptyText({ query, failuresOnly: filterState.failuresOnly });
       const nextIDs = modules.map(module => module.id);
       const focused = documentRef?.activeElement;
       const focusedRow = focused?.closest?.('.module-row');
@@ -84,13 +92,13 @@
       previousSelection = selectedID;
     }
 
-    function patchLive() {
-      const state = getState();
-      if (!state) return;
-
+    function setScope(value) {
+      scope = value;
+      setFailuresOnly(false);
     }
 
     function toggleFailuresOnly() {
+      scope = 'all';
       setFailuresOnly(!getFailuresOnly());
       render();
     }
@@ -130,13 +138,14 @@
     }
 
     function resetWorkspace() {
+      scope = 'all';
       visibleIDs = []; renderedRows.clear(); rowElements.clear(); previousSelection = null;
     }
 
     return {
       resetWorkspace,
       render,
-      patchLive,
+      setScope,
       toggleFailuresOnly,
       clearSearch,
       handleSearchKeydown,
