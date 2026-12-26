@@ -185,10 +185,12 @@ const detailController = webDetail.createDetailController({
   normalizeSelection: () => { normalizeSelection(); }
 });
 const renderDetail = (animate = true) => detailController.renderDetail(animate);
+const library = createLibrary();
 const sidebarController = webSidebar.createSidebarController({
   ui,
   document,
   selectItem,
+  filterLibrary: library.filter,
   getState: () => state,
   getSelectedID: () => selectedID,
   getFailuresOnly: () => showFailuresOnly,
@@ -271,16 +273,16 @@ ui.moduleForm.elements.storageLocation.addEventListener('change', () => {
 });
 ui.moduleForm.elements.outputFileName.addEventListener('input', updateOutputPathPreview);
 ui.moduleForm.elements.iconURL.addEventListener('input', moduleEditor.updateIconURLPreview);
-document.querySelectorAll('.close-module-dialog').forEach(button => button.addEventListener('click', () => closeDialog(ui.moduleDialog)));
+document.querySelectorAll('.close-module-dialog').forEach(button => button.addEventListener('click', () => requestCloseEditor()));
 ui.moduleDialog.addEventListener('click', async event => {
   const copyButton = event.target.closest('[data-action="copy-output-path"]');
   if (copyButton) {
     await copyText(ui.outputPathPreview?.textContent || '', copyButton);
     return;
   }
-  if (event.target === ui.moduleDialog) closeDialog(ui.moduleDialog);
+  if (event.target === ui.moduleDialog) requestCloseEditor();
 });
-ui.moduleDialog.addEventListener('cancel', event => { event.preventDefault(); closeDialog(ui.moduleDialog); });
+ui.moduleDialog.addEventListener('cancel', event => { event.preventDefault(); requestCloseEditor(); });
 ui.moduleForm.addEventListener('submit', saveModule);
 ui.commonCategories?.addEventListener('change', moduleEditor.selectCommonCategory);
 ui.confirmCancel.addEventListener('click', () => resolveConfirmation(false));
@@ -312,7 +314,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) previ
 window.addEventListener('pagehide', () => { previewController.flushDrafts(); stateEventController.close(); });
 window.addEventListener('beforeunload', event => {
   previewController.flushDrafts();
-  if (previewController.hasUnsavedChanges) { event.preventDefault(); event.returnValue = ''; }
+  if (editorDirty() || previewController.hasUnsavedChanges) { event.preventDefault(); event.returnValue = ''; }
 });
 window.addEventListener('pageshow', event => { if (event.persisted) stateEventController.start(); });
 
@@ -364,6 +366,7 @@ function applyState(next, initial = false, renderCurrentDetail = false) {
   if (changesWorkspace) {
     workspaceSwitching = true; workspaceEpoch += 1; mobileListScrollY = 0;
     pendingModuleSaveActions.clear();
+    library.resetWorkspace();
     detailController.resetWorkspace(); publishingController.resetWorkspace(); sidebarController.resetWorkspace();
     resolveConfirmation(false);
     ui.moduleDialog.close?.(); ui.saveModule.disabled = false; moduleEditor.resetNameLookup('', false);
@@ -400,6 +403,7 @@ function applyState(next, initial = false, renderCurrentDetail = false) {
     const previous = state;
     const previousSelectedID = selectedID;
     state = next;
+    library.sync(initial || switchedFromDisplayed);
     moduleEditor.updateBusyState(state.activity);
     if (initial) {
       const initialSelection = webState.resolveInitialSelection(next, {
@@ -479,6 +483,7 @@ function patchLiveState(previous, next) {
 
 function updateOutputPathPreview() {
   moduleEditor.updateOutputPathPreview({ state, editingID });
+  showDuplicate();
 }
 
 function handleListClick(event) {
@@ -538,6 +543,7 @@ async function handleDetailClick(event) {
   }
   case 'filter-modules':
   case 'show-attention': {
+    library.clear();
     const scope = action === 'show-attention' ? 'all' : source.dataset.scope;
     sidebarController.setScope(scope);
     showFailuresOnly = action === 'show-attention';
@@ -561,6 +567,7 @@ async function handleDetailClick(event) {
     break;
   case 'tab-info': detailController.showTab('info'); break;
   case 'tab-preview': detailController.showTab('preview'); break;
+  case 'copy-module': if (module) openEditor({ ...module, id: null, name: '', sourceURL: '', sourceFormat: 'automatic', outputFileName: '', customIconURL: '', iconURL: '' }, true); break;
   case 'edit': if (module) openEditor(module); break;
   case 'delete': if (module) await deleteModule(module); break;
   case 'copy-history': {
@@ -598,6 +605,7 @@ async function handleDetailChange(event) {
 }
 
 function selectItem(id, pushHistory = true) {
+  if (id !== selectedID && guardPreview(() => selectItem(id, pushHistory))) return;
   if (!state) return;
   if (!['overview', 'activity', 'tools'].includes(id) && !state.modules.some(module => module.id === id)) id = fallbackSelection();
   if (!id) { showModuleList(pushHistory); return; }
@@ -660,6 +668,7 @@ function showModuleList(replaceHistory = false, restoreFocus = true, focusID = s
 }
 
 function navigateBackToList() {
+  if (guardPreview(navigateBackToList)) return;
   if (!mobileLayout.matches) return;
   if (webState.mobileBackAction(history.state) === 'back') history.back();
   else showModuleList(true);
@@ -674,11 +683,18 @@ function handleHistoryNavigation(event) {
   selectItem(target.moduleID, false);
 }
 
-function openEditor(module = null) {
+let editorBaseline = null;
+function openEditor(module = null, copying = false) {
   const editorState = moduleEditor.populateModuleForm(module, {
     state,
   });
   editingID = editorState.editingID;
+  if (copying) {
+    ui.dialogTitle.textContent = '添加模块'; ui.saveModule.textContent = '添加';
+    moduleEditor.resetNameLookup('', false); editorState.focusTarget = ui.moduleForm.elements.sourceURL;
+  }
+  editorBaseline = JSON.stringify(moduleEditor.collectModuleFields());
+  updateOutputPathPreview();
   openDialog(ui.moduleDialog);
   const formContent = ui.moduleDialog.querySelector('.form-content');
   if (formContent) formContent.scrollTop = 0;
@@ -748,4 +764,172 @@ async function deleteModule(module) {
 async function resetArguments(module) {
   try { const result = await api(`/api/modules/${module.id}/arguments`, { method: 'DELETE' }); showToast(result.message); detailController.renderModuleDetail(module, true); }
   catch (error) { showToast(error.message, true); }
+}
+
+function createLibrary() {
+  const el = id => document.querySelector('#' + id);
+  const dialog = el('library');
+  if (!dialog) return { filter: rows => rows, sync() {}, clear() {}, resetWorkspace() {} };
+  const fields = ['tag', 'format', 'storage', 'state', 'sort'];
+  const values = () => Object.fromEntries(fields.map(k => [k, el('lib-' + k).value]));
+  const setValues = data => fields.forEach(k => { el('lib-' + k).value = data[k] || ''; });
+  let key = '', saved = [], visible = [];
+  const status = text => { el('library-status').textContent = text; };
+  function persist() {
+    try { localStorage.setItem(key, JSON.stringify({ saved, sort: values().sort })); }
+    catch { status('浏览器未允许保存偏好，本次会话仍可使用。'); }
+  }
+  function savedOptions() {
+    el('lib-saved').replaceChildren(new Option('选择常用筛选', ''), ...saved.map((item, i) => new Option(item.name, String(i))));
+  }
+  function sync(reset) {
+    if (reset) {
+      key = 'relay-library:' + (state.workspace?.id || 'default');
+      let data;
+      try { data = JSON.parse(localStorage.getItem(key)); } catch {}
+      saved = Array.isArray(data?.saved) ? data.saved.filter(item => typeof item?.name === 'string') : [];
+      savedOptions(); setValues({ sort: data?.sort });
+    }
+    const tags = [...new Set([...state.modules.map(m => m.category), ...(state.favoriteCategories || [])].filter(Boolean))].sort((a,b) => a.localeCompare(b, undefined, { numeric: true }));
+    for (const id of ['lib-tag', 'tag-original']) {
+      const field = el(id), previous = field.value;
+      if (JSON.stringify(tags) === field.dataset.tags) continue;
+      field.dataset.tags = JSON.stringify(tags);
+      field.replaceChildren(new Option(id === 'lib-tag' ? '不限' : '新增标签', ''), ...tags.map(tag => new Option(tag, tag)));
+      if (tags.includes(previous)) field.value = previous;
+    }
+  }
+  function filter(rows) {
+    const f = values();
+    visible = rows.filter(m => (!f.tag || m.category === f.tag) && (!f.format || m.outputFormat === f.format) &&
+      (!f.storage || (m.storageTargets || [m.storageLocation]).includes(f.storage)) && (!f.state || m.state === f.state));
+    if (f.sort) visible.sort((a,b) => {
+      if (f.sort === 'lastUpdatedAt') return (Date.parse(b.lastUpdatedAt) || 0) - (Date.parse(a.lastUpdatedAt) || 0);
+      const rank = ['failed', 'never', 'updating', 'current'];
+      if (f.sort === 'state') return rank.indexOf(a.state) - rank.indexOf(b.state);
+      return String(a[f.sort] || '').localeCompare(b[f.sort] || '', undefined, { numeric: true });
+    });
+    el('library-open').textContent = f.tag || f.format || f.storage || f.state ? '筛选中 · 批量操作' : '筛选与批量操作';
+    return visible;
+  }
+  function list() {
+    el('batch-items').replaceChildren(...visible.map(m => {
+      const label = document.createElement('label'), box = document.createElement('input');
+      box.type = 'checkbox'; box.value = m.id; label.append(box, m.name); return label;
+    }));
+    status('当前结果 ' + visible.length + ' 个模块');
+  }
+  function clear() { setValues({ sort: values().sort }); }
+  function refresh() { sidebarController.render(); list(); persist(); }
+  el('library-open').onclick = () => { if (state) { sync(false); list(); openDialog(dialog); } };
+  el('library-close').onclick = () => closeDialog(dialog);
+  for (const field of fields) el('lib-' + field).onchange = refresh;
+  el('lib-reset').onclick = () => { clear(); showFailuresOnly = false; sidebarController.setScope('all'); ui.search.value = ''; refresh(); };
+  el('lib-save').onclick = () => {
+    const name = el('lib-name').value.trim();
+    if (!name) return status('请输入筛选名称。');
+    saved.push({ ...values(), name, query: ui.search.value, scope: sidebarController.getScope(), failed: showFailuresOnly });
+    el('lib-name').value = ''; savedOptions(); status('已保存到此浏览器'); persist();
+  };
+  el('lib-saved').onchange = event => {
+    const item = saved[event.target.value]; if (!item) return;
+    setValues(item); ui.search.value = item.query; sidebarController.setScope(item.scope); showFailuresOnly = item.failed; refresh();
+  };
+  el('lib-remove').onclick = () => {
+    const i = el('lib-saved').value; if (!i) return;
+    saved.splice(Number(i), 1); savedOptions(); persist();
+  };
+  el('tag-original').onchange = event => { el('tag-name').value = event.target.value; };
+  async function tagChange(remove) {
+    const original = el('tag-original').value || null, value = remove ? '' : el('tag-name').value.trim();
+    if (remove ? !original : !value) return status('请先选择或输入标签。');
+    const epoch = workspaceEpoch;
+    if (original && !(await askConfirmation(remove ? '删除标签？' : '重命名标签？', original + (remove ? ' 将从所有模块及关联筛选中移除，保留模块。' : ' → ' + value), '确认'))) return;
+    if (epoch !== workspaceEpoch) return;
+    try {
+      await api('/api/categories', { method: 'POST', json: { original, value } });
+      if (epoch !== workspaceEpoch) return;
+      if (original) {
+        saved = saved.filter(item => !remove || item.tag !== original);
+        for (const item of saved) if (item.tag === original) item.tag = value;
+        savedOptions(); persist();
+      }
+      el('tag-name').value = ''; await loadState(false, true);
+      if (epoch === workspaceEpoch) { sync(false); refresh(); status('标签已更新'); }
+    } catch (error) { if (epoch === workspaceEpoch) status(error.message); }
+  }
+  el('tag-save').onclick = () => tagChange(false);
+  el('tag-delete').onclick = () => tagChange(true);
+  el('batch-all').onclick = () => el('batch-items').querySelectorAll('input').forEach(box => { box.checked = true; });
+  el('batch-apply').onclick = async () => {
+    const epoch = workspaceEpoch;
+    const ids = [...el('batch-items').querySelectorAll('input:checked')].map(box => box.value);
+    const tag = el('batch-tag').value.trim(), storage = el('batch-storage').value, format = el('batch-format').value, interval = el('batch-interval').value;
+    const edit = {}, summary = [];
+    if (tag || el('batch-clear').checked) { edit.category = el('batch-clear').checked ? '' : tag; summary.push(edit.category ? '标签改为 ' + tag : '清除标签'); }
+    if (storage) { edit.targets = storage === 'both' ? ['local','gitHub'] : [storage]; summary.push(el('batch-storage').selectedOptions[0].text); }
+    if (format) { edit.format = format; summary.push(el('batch-format').selectedOptions[0].text); }
+    if (interval) { edit.interval = Number(interval); summary.push(el('batch-interval').selectedOptions[0].text); }
+    if (!ids.length || !summary.length) return status('请选择模块并指定要修改的项目。');
+    if (!await askConfirmation('修改 ' + ids.length + ' 个模块？', summary.join(' · '), '确认修改') || epoch !== workspaceEpoch) return;
+    try {
+      const result = await api('/api/modules/batch', { method: 'POST', json: { ids, edit } });
+      if (epoch !== workspaceEpoch) return;
+      resetBatch(); await closeDialog(dialog); showToast(result.message); await loadState(false, true);
+    } catch (error) { if (epoch === workspaceEpoch) status(error.message); }
+  };
+  function resetBatch() {
+    el('batch-clear').checked = false;
+    for (const k of ['batch-format','batch-storage','batch-interval','batch-tag','tag-name','tag-original','lib-name']) el(k).value = '';
+    el('batch-items').replaceChildren();
+  }
+  return { sync, filter, clear, resetWorkspace() {
+    dialog.close(); el('leave-dialog').close(); resetBatch(); visible = []; saved = []; savedOptions(); clear();
+  } };
+}
+
+function editorDirty() {
+  return ui.moduleDialog.open && editorBaseline && JSON.stringify(moduleEditor.collectModuleFields()) !== editorBaseline;
+}
+function decideLeave(action) {
+  const dialog = document.querySelector('#leave-dialog');
+  if (!dialog || dialog.open) return;
+  const epoch = workspaceEpoch;
+  dialog.onclick = event => {
+    if (!event.target.value) return;
+    dialog.close();
+    if (epoch === workspaceEpoch) action(event.target.value);
+  };
+  openDialog(dialog);
+}
+function requestCloseEditor() {
+  if (!editorDirty()) return closeDialog(ui.moduleDialog);
+  decideLeave(choice => {
+    if (choice === 'discard') closeDialog(ui.moduleDialog);
+    if (choice === 'save') ui.moduleForm.requestSubmit();
+  });
+}
+function guardPreview(action) {
+  if (detailController.getTab() !== 'preview' || previewController.text === previewController.savedText || !document.querySelector('#leave-dialog')) return false;
+  const epoch = workspaceEpoch, module = state?.modules.find(item => item.id === selectedID);
+  if (!module) return false;
+  decideLeave(async choice => {
+    if (choice === 'discard') await previewController.discardDraft(true);
+    else if (choice === 'save') await previewController.savePreview(module);
+    else return;
+    if (epoch === workspaceEpoch && module.id === selectedID && previewController.text === previewController.savedText) action();
+  });
+  return true;
+}
+function showDuplicate() {
+  const box = document.querySelector('#duplicate-hint'); if (!box) return;
+  const url = value => { try { const u = new URL(value); u.hash = ''; return u.href; } catch { return ''; } };
+  const source = url(ui.moduleForm.elements.sourceURL.value);
+  const path = ui.outputPathPreview.textContent.toLowerCase();
+  const match = !editingID && source && state?.modules.find(m => [m.sourceURL, m.updateSourceURL].some(s => url(s) === source) || m.publishedRelativePath?.toLowerCase() === path);
+  box.hidden = !match;
+  if (!match) return;
+  box.querySelector('p').textContent = '来源或路径与“' + match.name + '”重复。同一来源可选择其他输出客户端，重名文件会自动编号。';
+  document.querySelector('#duplicate-view').onclick = async () => { const epoch = workspaceEpoch; await closeDialog(ui.moduleDialog); if (epoch === workspaceEpoch) selectItem(match.id); };
+  document.querySelector('#duplicate-continue').onclick = () => { box.hidden = true; ui.moduleForm.elements.outputFormat.focus(); };
 }

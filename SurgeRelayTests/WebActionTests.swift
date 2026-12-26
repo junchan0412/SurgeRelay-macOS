@@ -432,3 +432,31 @@ private final class ReviewedGitHubState: @unchecked Sendable {
     func record(_ method: String) { lock.withLock { recordedMethods.append(method) } }
     func nextRepositoryRead() -> Int { lock.withLock { reads += 1; return reads } }
 }
+
+extension WebActionTests {
+    func testTagLifecycleAndInvalidBatchLeavesQueueEmpty() async throws {
+        let (model, row, root) = try await model()
+        defer { try? FileManager.default.removeItem(at: root) }
+        func post(_ path: String, _ body: String) async -> Int {
+            let request = WebHTTPRequest(method: "POST", path: path, query: [:], headers: ["x-relay-workspace": model.workspaceID.uuidString], body: Data(body.utf8), isLoopback: true)
+            return await WebManagementAPI.response(for: request, model: model).status
+        }
+        let result = await post("/api/categories", #"{"value":"Demo"}"#)
+        XCTAssertEqual(result, 200)
+        XCTAssertEqual(model.commonCategories, ["Demo"])
+        model.modules[0].category = "Demo"
+        model.settings.savedModuleFilters = [SavedModuleFilter(name: "sample", category: "Demo")]
+        try await model.changeCategory(from: "Demo", to: "Test")
+        XCTAssertEqual(model.settings.savedModuleFilters.first?.category, "Test")
+        try await model.changeCategory(from: "Test", to: "")
+        XCTAssertTrue(model.commonCategories.isEmpty)
+        XCTAssertEqual(model.modules.map(\.id), [row.id])
+        let error = await post("/api/modules/batch", #"{"ids":["\#(row.id)"],"edit":{"targets":[]}}"#)
+        XCTAssertGreaterThanOrEqual(error, 400)
+        XCTAssertTrue(model.pendingModuleSaves.isEmpty)
+        var draft = ModuleDraft(module: row)
+        draft.sourceURL = "https://example.invalid/same"
+        do { try await model.enqueueBatch([(nil, draft), (nil, draft)]); XCTFail("duplicate") }
+        catch { XCTAssertTrue(model.pendingModuleSaves.isEmpty) }
+    }
+}

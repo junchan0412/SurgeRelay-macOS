@@ -6,7 +6,7 @@
 
 | 项目 | 当前值 |
 | --- | --- |
-| 版本 | 3.8.1 (125) |
+| 版本 | 3.8.2 (126) |
 | macOS deployment target | 15.0 |
 | Swift | 6.0，strict concurrency complete |
 
@@ -48,13 +48,13 @@
 
 | 指标 | 数量 |
 | --- | --- |
-| 应用 Swift 文件 | 178 |
+| 应用 Swift 文件 | 179 |
 | Swift 测试文件（unit / UI） | 53 / 1 |
-| 源码中的 XCTest 方法 | 687 |
-| Services / Models / Views / Utilities / App-Core | 72 / 27 / 46 / 3 / 30 |
-| 应用 Swift 行数 | 33,402 |
-| 测试 Swift 行数 | 17,927 |
-| CHANGELOG release 段落 | 125 |
+| 源码中的 XCTest 方法 | 691 |
+| Services / Models / Views / Utilities / App-Core | 72 / 28 / 46 / 3 / 30 |
+| 应用 Swift 行数 | 34,335 |
+| 测试 Swift 行数 | 18,024 |
+| CHANGELOG release 段落 | 126 |
 
 ## 主要维护热点
 
@@ -64,11 +64,11 @@
 | --- | --- |
 | SurgeRelay/Services/ModuleFileStore.swift | 1338 |
 | SurgeRelay/Views/ModuleCodeTextView.swift | 817 |
+| SurgeRelay/Views/ModulePreviewViews.swift | 734 |
 | SurgeRelay/Utilities/ModuleMetadataParser.swift | 693 |
-| SurgeRelay/Views/ModulePreviewViews.swift | 676 |
-| SurgeRelay/Views/ModuleSidebarView.swift | 624 |
-| SurgeRelay/Services/WebManagementModels.swift | 546 |
-| SurgeRelay/AppModel+Modules.swift | 539 |
+| SurgeRelay/Views/ModuleSidebarView.swift | 663 |
+| SurgeRelay/AppModel+Modules.swift | 606 |
+| SurgeRelay/Services/WebManagementModels.swift | 547 |
 | SurgeRelay/Services/PersistenceStore.swift | 538 |
 | SurgeRelay/Services/LocalModuleScanner.swift | 496 |
 | SurgeRelay/Views/ConversionToolsView.swift | 494 |
@@ -91,7 +91,7 @@ git diff --check
 node script/generate_project_status.mjs --check
 node script/test_web_resources.mjs
 node script/test_web_dom_resources.mjs
-VERSION=3.8.1 BUILD=125 ./script/check_release_configuration.sh
+VERSION=3.8.2 BUILD=126 ./script/check_release_configuration.sh
 
 ./script/run_swift_qa.sh
 

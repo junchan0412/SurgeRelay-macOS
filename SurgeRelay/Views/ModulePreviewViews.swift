@@ -19,6 +19,8 @@ struct ModulePreviewPane: View {
     @State private var showsVersionHistory = false
     @State private var confirmsDraftOverwrite = false
     @State private var pendingOverwriteBase: String?
+    @State private var afterSave: (@MainActor () -> Void)?
+    @State private var confirmLeave = false
 
     private var currentModule: RelayModule {
         model.modules.first(where: { $0.id == module.id }) ?? module
@@ -142,7 +144,25 @@ struct ModulePreviewPane: View {
         }
         .task(id: reloadToken) { await load() }
         .onChange(of: text) { _, _ in retainDraft() }
+        .alert("保存正文更改？", isPresented: $confirmLeave) {
+            Button("保存") { write() }.disabled(isWriting)
+            Button("放弃更改", role: .destructive) {
+                text = savedText
+                retainDraft()
+                finishLeaving()
+            }
+            Button("继续编辑", role: .cancel) { afterSave = nil }
+        }
+        .onAppear {
+            model.leaveEditor = { action in
+                guard !isWriting else { return }
+                if text.utf16.elementsEqual(savedText.utf16) { action(); return }
+                afterSave = action
+                confirmLeave = true
+            }
+        }
         .onDisappear {
+            model.leaveEditor = nil
             retainDraft()
             Task { await model.flushPreviewDrafts() }
         }
@@ -159,7 +179,8 @@ struct ModulePreviewPane: View {
         }
         .confirmationDialog("已保存内容已变化，覆盖为草稿？", isPresented: $confirmsDraftOverwrite) {
             Button("覆盖为草稿", role: .destructive) { write(approvedBase: pendingOverwriteBase) }
-            Button("比较…") { showsDraftComparison = true }
+            Button("比较…") { afterSave = nil; showsDraftComparison = true }
+            Button("取消", role: .cancel) { afterSave = nil }
         } message: {
             Text("草稿基于较早版本。覆盖会替换当前已保存内容，并按现有发布设置刷新输出。")
         }
@@ -305,7 +326,9 @@ struct ModulePreviewPane: View {
                 pendingOverwriteBase = nil
                 retainDraft()
                 await model.flushPreviewDrafts()
+                if text.utf16.elementsEqual(savedText.utf16) { finishLeaving() } else { afterSave = nil }
             } catch {
+                afterSave = nil
                 errorMessage = error.localizedDescription
             }
         }
@@ -331,6 +354,12 @@ struct ModulePreviewPane: View {
         }
     }
 
+    private func finishLeaving() {
+        let action = afterSave
+        afterSave = nil
+        action?()
+    }
+
     private func retainDraft() {
         guard model.modules.contains(where: { $0.id == module.id }) else { return }
         guard !isLoading else { return }
@@ -339,7 +368,7 @@ struct ModulePreviewPane: View {
     }
 }
 
-private struct OverrideComparisonView: View {
+struct OverrideComparisonView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let module: RelayModule
@@ -426,6 +455,8 @@ struct ModuleTextEditorView: View {
     @State private var showsVersionHistory = false
     @State private var confirmsDraftOverwrite = false
     @State private var pendingOverwriteBase: String?
+    @State private var afterSave: (@MainActor () -> Void)?
+    @State private var confirmLeave = false
 
     private var currentModule: RelayModule {
         model.modules.first(where: { $0.id == module.id }) ?? module
@@ -463,7 +494,7 @@ struct ModuleTextEditorView: View {
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                         .disabled(isWriting || isLoading || text == savedText)
-                    Button("完成") { dismiss() }
+                    Button("完成") { requestClose() }.disabled(isWriting)
                         .controlSize(.small)
                         .keyboardShortcut("w", modifiers: .command)
                 }
@@ -547,8 +578,19 @@ struct ModuleTextEditorView: View {
             }
         }
         .frame(minWidth: 740, minHeight: 520)
+        .interactiveDismissDisabled(isWriting || !text.utf16.elementsEqual(savedText.utf16))
+        .onExitCommand { requestClose() }
         .task(id: reloadToken) { await load() }
         .onChange(of: text) { _, _ in retainDraft() }
+        .alert("保存正文更改？", isPresented: $confirmLeave) {
+            Button("保存") { write() }.disabled(isWriting)
+            Button("放弃更改", role: .destructive) {
+                text = savedText
+                retainDraft()
+                finishLeaving()
+            }
+            Button("继续编辑", role: .cancel) { afterSave = nil }
+        }
         .onDisappear {
             retainDraft()
             Task { await model.flushPreviewDrafts() }
@@ -561,7 +603,8 @@ struct ModuleTextEditorView: View {
         }
         .confirmationDialog("已保存内容已变化，覆盖为草稿？", isPresented: $confirmsDraftOverwrite) {
             Button("覆盖为草稿", role: .destructive) { write(approvedBase: pendingOverwriteBase) }
-            Button("比较…") { showsDraftComparison = true }
+            Button("比较…") { afterSave = nil; showsDraftComparison = true }
+            Button("取消", role: .cancel) { afterSave = nil }
         } message: {
             Text("草稿基于较早版本。覆盖会替换当前已保存内容，并按现有发布设置刷新输出。")
         }
@@ -641,7 +684,9 @@ struct ModuleTextEditorView: View {
                 pendingOverwriteBase = nil
                 retainDraft()
                 await model.flushPreviewDrafts()
+                if text.utf16.elementsEqual(savedText.utf16) { finishLeaving() } else { afterSave = nil }
             } catch {
+                afterSave = nil
                 errorMessage = error.localizedDescription
             }
         }
@@ -665,6 +710,19 @@ struct ModuleTextEditorView: View {
                 errorMessage = error.localizedDescription
             }
         }
+    }
+
+    private func requestClose() {
+        guard !isWriting else { return }
+        if text.utf16.elementsEqual(savedText.utf16) { dismiss(); return }
+        afterSave = { dismiss() }
+        confirmLeave = true
+    }
+
+    private func finishLeaving() {
+        let action = afterSave
+        afterSave = nil
+        action?()
     }
 
     private func retainDraft() {

@@ -1,7 +1,7 @@
 import Foundation
 
 /// 侧边栏模块筛选维度。
-enum ModuleFilter: String, CaseIterable, Identifiable, Sendable {
+enum ModuleFilter: String, Codable, CaseIterable, Identifiable, Sendable {
     case all
     case updatable
     case nonUpdatable
@@ -153,6 +153,7 @@ enum ModuleSortOrder: String, CaseIterable, Identifiable, Sendable {
     case nameDesc
     case lastUpdated
     case createdAt
+    case category
     case statusFirst
 
     var id: String { rawValue }
@@ -163,6 +164,7 @@ enum ModuleSortOrder: String, CaseIterable, Identifiable, Sendable {
         case .nameDesc: "名称 Z→A"
         case .lastUpdated: "最近更新"
         case .createdAt: "最近创建"
+        case .category: "按标签"
         case .statusFirst: "按状态优先"
         }
     }
@@ -173,6 +175,7 @@ enum ModuleSortOrder: String, CaseIterable, Identifiable, Sendable {
         case .nameDesc: "arrow.down.arrow.up"
         case .lastUpdated: "clock"
         case .createdAt: "calendar"
+        case .category: "tag"
         case .statusFirst: "list.number"
         }
     }
@@ -193,6 +196,12 @@ enum ModuleSortOrder: String, CaseIterable, Identifiable, Sendable {
             }
         case .createdAt:
             modules.sorted { $0.createdAt > $1.createdAt }
+        case .category:
+            modules.sorted {
+                if $0.category == $1.category { return $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                if $0.category.isEmpty || $1.category.isEmpty { return !$0.category.isEmpty }
+                return $0.category.localizedStandardCompare($1.category) == .orderedAscending
+            }
         case .statusFirst:
             modules.sorted {
                 let lhs = Self.statusRank($0.state)

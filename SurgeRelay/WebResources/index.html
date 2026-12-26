@@ -13,21 +13,21 @@
   <link rel="manifest" href="/manifest.webmanifest?v=4">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Surge Relay">
-  <link rel="stylesheet" href="/app.css?v=232">
-  <script src="/web-logic.js?v=232" defer></script>
-  <script src="/web-options.js?v=232" defer></script>
-  <script src="/web-format.js?v=232" defer></script>
-  <script src="/web-markup.js?v=232" defer></script>
-  <script src="/web-sidebar.js?v=232" defer></script>
-  <script src="/web-activity.js?v=232" defer></script>
-  <script src="/web-api.js?v=232" defer></script>
-  <script src="/web-state.js?v=232" defer></script>
-  <script src="/web-editor.js?v=232" defer></script>
-  <script src="/web-feedback.js?v=232" defer></script>
-  <script src="/web-preview.js?v=232" defer></script>
-  <script src="/web-tools.js?v=232" defer></script>
-  <script src="/web-detail.js?v=232" defer></script>
-  <script src="/app.js?v=232" defer></script>
+  <link rel="stylesheet" href="/app.css?v=233">
+  <script src="/web-logic.js?v=233" defer></script>
+  <script src="/web-options.js?v=233" defer></script>
+  <script src="/web-format.js?v=233" defer></script>
+  <script src="/web-markup.js?v=233" defer></script>
+  <script src="/web-sidebar.js?v=233" defer></script>
+  <script src="/web-activity.js?v=233" defer></script>
+  <script src="/web-api.js?v=233" defer></script>
+  <script src="/web-state.js?v=233" defer></script>
+  <script src="/web-editor.js?v=233" defer></script>
+  <script src="/web-feedback.js?v=233" defer></script>
+  <script src="/web-preview.js?v=233" defer></script>
+  <script src="/web-tools.js?v=233" defer></script>
+  <script src="/web-detail.js?v=233" defer></script>
+  <script src="/app.js?v=233" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -66,7 +66,7 @@
       </div>
 
       <nav class="module-navigation" aria-label="模块库">
-        <div class="section-label"><span>模块库</span><span id="module-count"></span></div>
+        <div class="section-label"><button type="button" id="library-open">筛选与批量操作</button><span id="module-count"></span></div>
         <div id="module-list" class="module-list"></div>
       </nav>
 
@@ -91,6 +91,39 @@
     </main>
   </div>
 
+  <dialog id="library" class="sheet-dialog" aria-label="筛选与批量操作">
+    <div class="dialog-header"><h2>筛选与批量操作</h2><button class="button" id="library-close">完成</button></div>
+    <div class="form-content library-body">
+      <label>标签<select id="lib-tag"></select></label>
+      <label>客户端<select id="lib-format"><option value="">不限</option><option value="surge">Surge</option><option value="loon">Loon</option><option value="egern">Egern</option><option value="quantumultX">Quantumult X</option><option value="shadowrocket">Shadowrocket</option><option value="stash">Stash</option></select></label>
+      <label>存放位置<select id="lib-storage"><option value="">不限</option><option value="local">本地</option><option value="gitHub">GitHub</option></select></label>
+      <label>状态<select id="lib-state"><option value="">不限</option><option value="current">已是最新</option><option value="never">尚未更新</option><option value="failed">失败</option><option value="updating">正在更新</option></select></label>
+      <label>排序<select id="lib-sort"><option value="">默认顺序</option><option value="name">名称</option><option value="category">标签</option><option value="lastUpdatedAt">最近更新</option><option value="state">状态</option></select></label>
+      <button class="button" id="lib-reset">重置筛选</button>
+      <div class="library-actions"><input id="lib-name" placeholder="筛选名称" aria-label="筛选名称"><button class="button" id="lib-save">保存当前组合</button></div>
+      <div class="library-actions"><select id="lib-saved" aria-label="常用筛选"></select><button class="button" id="lib-remove">移除</button></div>
+      <details><summary>管理常用标签</summary>
+        <select id="tag-original" aria-label="原标签"></select>
+        <input id="tag-name" placeholder="标签名" aria-label="标签名">
+        <button class="button" id="tag-save">新增或重命名</button><button class="button destructive" id="tag-delete">删除标签</button>
+      </details>
+      <details><summary>批量修改筛选结果</summary>
+        <label>标签<input id="batch-tag" placeholder="留空保持原样"></label>
+        <label><input type="checkbox" id="batch-clear">清除原标签</label>
+        <label>客户端<select id="batch-format"><option value="">保持原样</option><option value="surge">Surge</option><option value="loon">Loon</option><option value="egern">Egern</option><option value="quantumultX">Quantumult X</option><option value="shadowrocket">Shadowrocket</option><option value="stash">Stash</option></select></label>
+        <label>存放位置<select id="batch-storage"><option value="">保持原样</option><option value="local">本地</option><option value="gitHub">GitHub</option><option value="both">本地与 GitHub</option></select></label>
+        <label>刷新间隔<select id="batch-interval"><option value="">保持原样</option><option value="-1">继承全局</option><option value="0">仅手动</option><option value="15">15 分钟</option><option value="60">1 小时</option><option value="360">6 小时</option></select></label>
+        <button class="button" id="batch-all">全选当前结果</button>
+        <div id="batch-items"></div>
+        <button class="button primary" id="batch-apply">预览更改</button>
+      </details>
+      <p role="status" id="library-status"></p>
+    </div>
+  </dialog>
+  <dialog id="leave-dialog" class="confirm-dialog" aria-label="保存更改">
+    <h2>保存未完成的更改？</h2>
+    <div class="dialog-actions"><button class="button" value="cancel">继续编辑</button><button class="button destructive" value="discard">放弃更改</button><button class="button primary" value="save">保存</button></div>
+  </dialog>
   <dialog id="module-dialog" class="sheet-dialog" aria-labelledby="dialog-title">
     <form id="module-form">
       <div class="dialog-header">
@@ -98,6 +131,7 @@
         <button class="icon-button close-module-dialog" type="button" aria-label="关闭" title="关闭"><span class="symbol" data-symbol="xmark"></span></button>
       </div>
       <div class="form-content">
+        <div id="duplicate-hint" hidden><p></p><button class="button" type="button" id="duplicate-view">查看已有模块</button> <button class="button" type="button" id="duplicate-continue">继续添加</button></div>
         <p id="module-dialog-busy" class="dialog-message neutral" role="status" hidden></p>
         <section class="editor-section">
           <h3>更新来源</h3>

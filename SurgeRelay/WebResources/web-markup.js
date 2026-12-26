@@ -85,7 +85,7 @@
       <button data-action="tab-info" class="${selectedTab === 'info' ? 'selected' : ''}" id="detail-tab-info" role="tab" aria-controls="detail-panel" tabindex="${selectedTab === 'info' ? '0' : '-1'}" aria-selected="${selectedTab === 'info'}"><span class="symbol" data-symbol="info.circle"></span><span>概览</span></button>
       <button data-action="tab-preview" class="${selectedTab === 'preview' ? 'selected' : ''}" id="detail-tab-preview" role="tab" aria-controls="detail-panel" tabindex="${selectedTab === 'preview' ? '0' : '-1'}" aria-selected="${selectedTab === 'preview'}"><span class="symbol" data-symbol="curlybraces"></span><span>内容</span></button>
     </div>
-    ${hasModule ? `<div class="detail-toolbar-actions"><button class="button" data-action="edit"><span class="symbol" data-symbol="pencil"></span>编辑配置</button><button class="button destructive" data-action="delete"><span class="symbol" data-symbol="trash"></span>删除</button></div>` : ''}
+    ${hasModule ? `<div class="detail-toolbar-actions"><button class="button" data-action="edit"><span class="symbol" data-symbol="pencil"></span>编辑配置</button><button class="button" data-action="copy-module">复制为新模块</button><button class="button destructive" data-action="delete"><span class="symbol" data-symbol="trash"></span>删除</button></div>` : ''}
   </div>`;
   }
 

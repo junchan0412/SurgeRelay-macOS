@@ -21,7 +21,7 @@ struct PendingModuleSave: Identifiable, Codable, Sendable {
     var errorMessage: String?
 }
 
-struct ModuleDraft: Codable, Sendable {
+struct ModuleDraft: Codable, Equatable, Sendable {
     var name = ""
     var sourceURL = ""
     var sourceFormat: ModuleSourceFormat = .automatic

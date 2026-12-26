@@ -8,6 +8,7 @@ struct SettingsGeneralView: View {
     var body: some View {
         SettingsForm {
             generalSection
+            LibraryPreferencesView()
             automationSection
             scriptHubSection
         }
@@ -212,5 +213,105 @@ struct SettingsGeneralView: View {
         panel.directoryURL = URL(filePath: model.configurationDirectoryPath, directoryHint: .isDirectory)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         model.useConfigurationDirectory(url.path)
+    }
+}
+
+private struct LibraryPreferencesView: View {
+    @Environment(AppModel.self) private var model
+    @State private var incoming: WorkspacePreferences?
+    @State private var message: String?
+    @State private var restoring = false
+    private var current: WorkspacePreferences { WorkspacePreferences(settings: model.settings, templates: model.moduleTemplates) }
+
+    var body: some View {
+        SettingsSection("快捷键与设置备份") {
+            shortcut("搜索模块", \.search)
+            shortcut("添加模块", \.add)
+            shortcut("更新当前模块", \.refresh)
+            shortcut("切换工作区", \.workspace)
+            SettingsControlRow("工作区偏好", icon: "archivebox") {
+                Button("导出…") { exportBackup() }
+                Button("恢复…") { readBackup() }
+                Button("重置快捷键") { model.settings.moduleShortcuts = ModuleShortcuts(); model.saveSettings() }
+            }
+            SettingsInfoRow("备份范围", icon: "info.circle") {
+                Text("包含外观、刷新间隔、启动更新、快捷键、常用标签、筛选和模板。跳过凭据、路径、发布与服务设置、模块和缓存。搜索词和模板可能包含私人信息，请妥善保存。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let message { Text(message).font(.caption) }
+        }
+        .sheet(isPresented: Binding(get: { incoming != nil }, set: { if !$0 { incoming = nil } })) {
+            if let incoming {
+                VStack(alignment: .leading) {
+                    Text("恢复预览 · \(model.workspaceName)").font(.headline)
+                    Text("保留本工作区独有的标签、筛选和模板。凭据、模块及发布目录不变。")
+                    List(Array(incoming.differences(from: current).enumerated()), id: \.offset) { Text($0.element) }
+                    HStack {
+                        Button("取消", role: .cancel) { self.incoming = nil }
+                        Spacer()
+                        Button("确认恢复") { restore(incoming) }.disabled(model.isWorking).buttonStyle(.borderedProminent)
+                    }
+                }.padding(20).frame(width: 460, height: 400).disabled(restoring).interactiveDismissDisabled(restoring)
+            }
+        }
+    }
+
+    private func shortcut(_ title: String, _ key: WritableKeyPath<ModuleShortcuts, String>) -> some View {
+        SettingsControlRow(title, icon: "keyboard") {
+            Picker(title, selection: Binding(get: { model.settings.moduleShortcuts[keyPath: key] }, set: { value in
+                model.settings.moduleShortcuts[keyPath: key] = value
+                model.saveSettings()
+            })) {
+                ForEach(ModuleShortcuts.keys, id: \.self) { value in
+                    Text("⌘" + value.uppercased()).tag(value).disabled(!available(value, for: key))
+                }
+            }.labelsHidden().fixedSize()
+        }
+    }
+
+    private func available(_ value: String, for key: WritableKeyPath<ModuleShortcuts, String>) -> Bool {
+        var keys = model.settings.moduleShortcuts
+        keys[keyPath: key] = value
+        return keys.valid
+    }
+
+    private func exportBackup() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "SurgeRelay-settings.json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try JSONEncoder().encode(current).write(to: url, options: .atomic); message = "已导出设置" }
+        catch { message = error.localizedDescription }
+    }
+
+    private func readBackup() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let backup = try JSONDecoder().decode(WorkspacePreferences.self, from: Data(contentsOf: url))
+            try backup.validate()
+            incoming = backup
+        } catch { message = error.localizedDescription }
+    }
+
+    private func restore(_ backup: WorkspacePreferences) {
+        restoring = true
+        Task {
+            defer { restoring = false; incoming = nil }
+            do {
+                guard model.workspaceIsActive, !model.isWorkspaceTransitioning, !model.isWorking else { throw PreviewContentSaveError.busy }
+                var settings = model.settings
+                var templates = model.moduleTemplates
+                try backup.merge(into: &settings, templates: &templates)
+                model.settings = settings
+                model.moduleTemplates = templates
+                model.enqueueConfiguration(templates, fileName: "module-templates.json")
+                model.saveSettings()
+                model.applyAppearancePreference()
+                model.restartScheduler()
+                try await model.flushPersistence()
+                message = "已恢复设置"
+            } catch { message = error.localizedDescription }
+        }
     }
 }

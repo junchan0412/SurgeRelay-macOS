@@ -45,6 +45,7 @@ extension AppModel {
         beginWork(.updatingModules)
         synchronizationCompletedCount = 0
         synchronizationTotalCount = updateModules.count
+        if updateModules.count > 1 { batchResult = ModuleRunSummary(total: updateModules.count) }
         synchronizingModuleIDs = []
         defersModulePersistence = true
         defer { endWork(.updatingModules) }
@@ -81,7 +82,11 @@ extension AppModel {
                 await ModuleUpdatePipeline.run(updateModules) { [self] module in
                     await updateSingleModule(module, generation: generation)
                 } didComplete: { outcome in
-                    if outcome != nil { synchronizationCompletedCount += 1 }
+                    if let outcome {
+                        synchronizationCompletedCount += 1
+                        if synchronizationTotalCount > 1 { batchResult.record(outcome) }
+                        else if outcome.failures == 0 { batchResult.failed.removeAll { $0 == outcome.moduleID } }
+                    }
                 }
             }
             moduleUpdateTask = task

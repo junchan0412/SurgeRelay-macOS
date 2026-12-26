@@ -7,7 +7,7 @@ struct ModuleSidebarStatusCard: View {
     @State private var showsPendingSaves = false
 
     private var hasDetailedStatus: Bool {
-        !model.pendingModuleSaves.isEmpty
+        model.batchResult.total > 0 || !model.pendingModuleSaves.isEmpty
             || model.presentedError != nil
             || model.workActivity.isActive
             || automaticPublishText != nil
@@ -95,6 +95,22 @@ struct ModuleSidebarStatusCard: View {
 
     private var detailedStatusContent: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if model.batchResult.total > 0 {
+                let run = model.batchResult
+                HStack {
+                    Text("批量更新 \(run.completed)/\(run.total) · 成功 \(run.completed - run.failed.count) · 失败 \(run.failed.count)").font(.caption).monospacedDigit()
+                    Spacer()
+                    Button { model.batchResult = ModuleRunSummary() } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.plain).disabled(model.isWorking).help("收起本次结果")
+                }
+                ForEach(model.modules.filter { run.failed.contains($0.id) }) { item in
+                    HStack {
+                        Button(item.name) { model.requestSelection(item.id) }.lineLimit(1)
+                        Spacer()
+                        Button("重试") { model.startUpdate(moduleID: item.id) }.disabled(!model.updateAdmission(for: item).isAccepted)
+                    }.buttonStyle(.borderless).font(.caption)
+                }
+            }
             if !model.pendingModuleSaves.isEmpty {
                 Button {
                     showsPendingSaves = true

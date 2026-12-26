@@ -229,7 +229,7 @@ enum LocalModuleScanner {
         }
     }
 
-    private static func accepts(_ fileURL: URL, outputFormat: ModuleOutputFormat) -> Bool {
+    static func accepts(_ fileURL: URL, outputFormat: ModuleOutputFormat) -> Bool {
         let suffix = fileURL.pathExtension.lowercased()
         if outputFormat.usesSurgeSyntax { return ["sgmodule", "module"].contains(suffix) }
         switch outputFormat {

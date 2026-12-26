@@ -38,11 +38,6 @@ struct ModuleDetailSummaryHeader: View {
                         if !module.category.isEmpty {
                             Label(module.category, systemImage: "tag").lineLimit(1)
                         }
-                        if let date = module.lastUpdatedAt {
-                            Text("更新于 \(date.formatted(date: .abbreviated, time: .shortened))")
-                                .lineLimit(1)
-                                .help(date.formatted(date: .long, time: .standard))
-                        }
                     }
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
@@ -65,6 +60,22 @@ struct ModuleDetailSummaryHeader: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
+                GridRow {
+                    Text("更新来源").foregroundStyle(.secondary)
+                    Text(module.updateSourceURL).lineLimit(1).truncationMode(.middle).help(module.updateSourceURL)
+                    Button("复制来源") { copyToPasteboard(module.updateSourceURL) }
+                }
+                GridRow {
+                    Text("输出路径").foregroundStyle(.secondary)
+                    Text(module.publishedRelativePath).lineLimit(1).truncationMode(.middle).help(module.publishedRelativePath)
+                    Button("复制路径") { copyToPasteboard(module.publishedRelativePath) }
+                }
+                GridRow {
+                    Text("上次更新").foregroundStyle(.secondary)
+                    Text(module.lastUpdatedAt?.formatted(date: .abbreviated, time: .standard) ?? "尚未更新")
+                }
+            }.font(.callout).textSelection(.enabled).buttonStyle(.borderless)
             DisclosureGroup {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("\(module.initialSource.title) · \(module.sourceFormatDisplayTitle)", systemImage: module.initialSource.systemImage)
@@ -111,7 +122,7 @@ struct ModuleDetailSummaryHeader: View {
                 .disabled(model.isWorking)
             Divider()
             Button("发布此模块", systemImage: "square.and.arrow.up") {
-                Task { _ = await model.publishModules(moduleIDs: [module.id]) }
+                model.preflight = PublishCheck(selected: [module.id])
             }
             .disabled(model.isWorking)
 

@@ -464,12 +464,12 @@
       editor.focus?.({ preventScroll: true });
     }
 
-    async function discardDraft() {
+    async function discardDraft(confirmed = false) {
       const path = activePath;
       if (!drafts.has(path) || pendingActions.has(path)) return;
       const originalText = drafts.get(path).text;
       pendingActions.set(path, 'confirming'); updateActions();
-      const accepted = await askConfirmation('删除浏览器草稿？', '仅删除未写入的浏览器草稿，服务器内容保持不变。', '删除草稿');
+      const accepted = confirmed === true || await askConfirmation('删除浏览器草稿？', '仅删除未写入的浏览器草稿，服务器内容保持不变。', '删除草稿');
       pendingActions.delete(path);
       if (accepted && drafts.get(path)?.text === originalText) {
         drafts.delete(path); dirtyPaths.add(path); flushDrafts();

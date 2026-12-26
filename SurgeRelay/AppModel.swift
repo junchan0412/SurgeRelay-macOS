@@ -55,6 +55,19 @@ final class AppModel {
     var settings: AppSettings
     var upstreamState: ScriptHubUpstreamState
     var selectedModuleID: UUID?
+    var batchResult = ModuleRunSummary()
+    var preflight: PublishCheck?
+    @ObservationIgnored var leaveEditor: (@MainActor (@escaping @MainActor () -> Void) -> Void)?
+
+    func requestSelection(_ id: UUID?) {
+        guard selectedModuleID != id else { return }
+        afterLeavingEditor { [weak self] in self?.selectedModuleID = id }
+    }
+
+    func afterLeavingEditor(_ action: @escaping @MainActor () -> Void) {
+        if let leaveEditor { leaveEditor(action) } else { action() }
+    }
+
     var isWorking = false
     var statusMessage = "准备就绪"
     var workActivity: WorkActivity = .idle

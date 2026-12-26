@@ -57,11 +57,33 @@ struct SurgeRelayApp: App {
                     .keyboardShortcut(",", modifiers: .command)
             }
             CommandGroup(after: .newItem) {
-                Button("显示工作台") { model.selectedModuleID = AppModel.overviewSelectionID }
+                let keys = model.settings.moduleShortcuts
+                Button("搜索模块") { NotificationCenter.default.post(name: .relayFocusSearch, object: nil) }
+                    .keyboardShortcut(KeyEquivalent(keys.search.first ?? "k"), modifiers: .command)
+                Button("添加模块…") { NotificationCenter.default.post(name: .relayAddModule, object: nil) }
+                    .keyboardShortcut(KeyEquivalent(keys.add.first ?? "n"), modifiers: .command)
+                    .disabled(NSApp.keyWindow?.sheetParent != nil)
+                Button("更新当前模块") {
+                    if let id = model.selectedModuleID { model.startUpdate(moduleID: id) }
+                }.keyboardShortcut(KeyEquivalent(keys.refresh.first ?? "r"), modifiers: .command)
+                    .disabled(!model.modules.contains { $0.id == model.selectedModuleID && model.updateAdmission(for: $0).isAccepted })
+                Button("切换到下一个工作区") {
+                    let items = workspaces.registry.workspaces
+                    guard let index = items.firstIndex(where: { $0.id == model.workspaceID }), NSApp.keyWindow?.sheetParent == nil else { return }
+                    model.afterLeavingEditor {
+                        Task {
+                            do { try await workspaces.switchWorkspace(to: items[(index + 1) % items.count].id) }
+                            catch { model.presentedError = error.localizedDescription }
+                        }
+                    }
+                }.keyboardShortcut(KeyEquivalent(keys.workspace.first ?? "j"), modifiers: .command)
+                    .disabled(workspaces.registry.workspaces.count < 2)
+                Divider()
+                Button("显示工作台") { model.requestSelection(AppModel.overviewSelectionID) }
                     .keyboardShortcut("1", modifiers: .command)
-                Button("显示活动记录") { model.selectedModuleID = AppModel.activitySelectionID }
+                Button("显示活动记录") { model.requestSelection(AppModel.activitySelectionID) }
                     .keyboardShortcut("2", modifiers: .command)
-                Button("显示转换工具") { model.selectedModuleID = AppModel.conversionToolsSelectionID }
+                Button("显示转换工具") { model.requestSelection(AppModel.conversionToolsSelectionID) }
                     .keyboardShortcut("3", modifiers: .command)
                 Button("更新全部模块") {
                     model.startUpdateAll()

@@ -139,6 +139,9 @@ extension ClientLocalStorage {
 }
 
 struct AppSettings: Codable, Equatable, Sendable {
+    var favoriteCategories: [String] = []
+    var moduleShortcuts = ModuleShortcuts()
+    var savedModuleFilters: [SavedModuleFilter] = []
     // Kept only to find and remove files created by early development builds.
     var outputDirectory: String = AppSettings.defaultOutputDirectory
     var scriptHubModuleURL = AppSettings.defaultScriptHubModuleURL
@@ -176,6 +179,9 @@ struct AppSettings: Codable, Equatable, Sendable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        favoriteCategories = try container.decodeIfPresent([String].self, forKey: .favoriteCategories) ?? []
+        moduleShortcuts = try container.decodeIfPresent(ModuleShortcuts.self, forKey: .moduleShortcuts) ?? ModuleShortcuts()
+        savedModuleFilters = try container.decodeIfPresent([SavedModuleFilter].self, forKey: .savedModuleFilters) ?? []
         outputDirectory = try container.decodeIfPresent(String.self, forKey: .outputDirectory) ?? Self.defaultOutputDirectory
         scriptHubModuleURL = Self.normalizedScriptHubModuleURL(
             try container.decodeIfPresent(String.self, forKey: .scriptHubModuleURL)

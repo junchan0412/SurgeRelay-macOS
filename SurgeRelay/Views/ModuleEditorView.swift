@@ -4,6 +4,10 @@ struct ModuleEditorView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let module: RelayModule?
+    private let baseline: ModuleDraft
+    @State private var confirmsCancel = false
+    @State private var continuedDuplicate: ModuleDraft?
+    @State private var duplicateToView: UUID?
     @State private var draft: ModuleDraft
     @State private var localError: String?
     @State private var isSubmitting = false
@@ -37,10 +41,8 @@ struct ModuleEditorView: View {
 
     init(module: RelayModule?, defaultStorageLocation: ModuleStorageLocation = .gitHub, initialDraft: ModuleDraft? = nil) {
         self.module = module
-        _draft = State(
-            initialValue: initialDraft ?? module.map(ModuleDraft.init(module:))
-                ?? ModuleDraft(defaultStorageLocation: defaultStorageLocation)
-        )
+        baseline = initialDraft ?? module.map(ModuleDraft.init(module:)) ?? ModuleDraft(defaultStorageLocation: defaultStorageLocation)
+        _draft = State(initialValue: baseline)
         _isAdvancedExpanded = State(
             initialValue: initialDraft.map { $0.scriptHubOptions != ScriptHubOptions() }
                 ?? module.map { $0.scriptHubOptions != ScriptHubOptions() } ?? false
@@ -58,6 +60,20 @@ struct ModuleEditorView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     sourceSection
+                    if module == nil, continuedDuplicate != draft, let existing = draft.duplicate(in: model.modules) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label("来源或输出路径与“\(existing.name)”重复", systemImage: "exclamationmark.triangle").foregroundStyle(Design.Palette.warning)
+                            Text("同一来源可选择其他输出客户端，重名文件会自动编号。查看已有模块将关闭当前草稿。")
+                                .font(.caption).foregroundStyle(.secondary)
+                            HStack {
+                                Button("查看已有模块") { duplicateToView = existing.id }
+                                Picker("输出客户端", selection: $draft.outputFormat) {
+                                    ForEach(ModuleOutputFormat.allCases) { Text($0.title).tag($0) }
+                                }.fixedSize()
+                                Button("继续添加") { continuedDuplicate = draft }
+                            }
+                        }
+                    }
                     basicInfoSection
                     editorPreviewCard
                     publishingSection
@@ -84,7 +100,7 @@ struct ModuleEditorView: View {
             .task { if module == nil { autofillName(from: draft.sourceURL) } }
 
             SheetActionFooter {
-                Button("取消", role: .cancel) { dismiss() }
+                Button("取消", role: .cancel) { if draft == baseline { dismiss() } else { confirmsCancel = true } }
                 Spacer()
                 Button(model.isWorking ? "加入待处理队列" : module == nil ? "添加" : "保存") { save() }
                     .buttonStyle(.borderedProminent)
@@ -95,7 +111,18 @@ struct ModuleEditorView: View {
         .frame(width: 680, height: 700)
         .background(Design.Palette.canvas)
         .disabled(isSubmitting)
-        .interactiveDismissDisabled(isSubmitting)
+        .interactiveDismissDisabled(isSubmitting || draft != baseline)
+        .alert("放弃草稿并查看已有模块？", isPresented: Binding(
+            get: { duplicateToView != nil }, set: { if !$0 { duplicateToView = nil } }
+        ), presenting: duplicateToView) { id in
+            Button("放弃并查看", role: .destructive) { model.leaveEditor = nil; dismiss(); model.requestSelection(id) }
+            Button("继续编辑", role: .cancel) {}
+        }
+        .alert("保存模块配置更改？", isPresented: $confirmsCancel) {
+            Button("保存") { save() }
+            Button("放弃更改", role: .destructive) { dismiss() }
+            Button("继续编辑", role: .cancel) {}
+        }
         .onDisappear { nameLookup?.cancel() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("module-editor.root")
@@ -185,7 +212,7 @@ struct ModuleEditorView: View {
             initialSource: draftRelationship.initialSource,
             relationshipHint: draftRelationship.hint,
             relationshipIsWarning: draftRelationship.isWarning,
-            commonCategories: ModuleDraft.commonCategories(from: model.modules.map(\.category)),
+            commonCategories: model.commonCategories,
             folders: model.moduleOutputFolderOptions(
                 storageLocation: draft.storageTargets.contains(.local) ? .local : .gitHub,
                 preserving: draft.outputFolder,

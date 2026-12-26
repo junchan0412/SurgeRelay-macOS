@@ -318,3 +318,72 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(ModuleSortOrder.createdAt.sorted(shuffled).map(\.name), ["charlie", "Bravo", "alpha"])
     }
 }
+
+extension AppSettingsTests {
+    func testLibraryFilterSortAndDraftCopy() throws {
+        var a = RelayModule(name: "First", sourceURL: "https://example.org/a", outputFileName: "abc", category: "#10", storageLocation: .local)
+        a.refreshIntervalMinutes = 15
+        a.state = .failed
+        var b = RelayModule(name: "Second", sourceURL: "https://example.org/b", outputFileName: "def", category: "#2")
+        let filter = SavedModuleFilter(name: "本地异常", category: "#10", format: .surge, storage: .local, state: .failed)
+        XCTAssertTrue(filter.matches(a))
+        XCTAssertFalse(filter.matches(b))
+        XCTAssertEqual(ModuleSortOrder.category.sorted([a, b]).map(\.id), [b.id, a.id])
+        var copy = ModuleDraft.copySettings(of: a)
+        XCTAssertEqual(copy.category, a.category)
+        XCTAssertEqual(copy.refreshIntervalMinutes, 15)
+        XCTAssertEqual(copy.storageTargets, [.local])
+        XCTAssertTrue(copy.sourceURL.isEmpty && copy.name.isEmpty && copy.outputFileName.isEmpty)
+        copy.sourceURL = "https://EXAMPLE.org:443/a#test"
+        XCTAssertEqual(copy.duplicate(in: [a, b])?.id, a.id)
+        copy.sourceURL = "https://example.org/c"
+        copy.outputFileName = b.outputFileName
+        XCTAssertEqual(copy.duplicate(in: [a, b])?.id, b.id)
+        b.outputFileName = a.outputFileName
+        b.storageTargets = [.local]
+        XCTAssertEqual(PublishCheck.duplicates([a,b], settings: AppSettings(), githubOnly: false), [a.id, b.id])
+        XCTAssertTrue(PublishCheck.duplicates([a,b], settings: AppSettings(), githubOnly: true).isEmpty)
+    }
+
+    func testBulkEditAndProgress() throws {
+        let row = RelayModule(name: "Demo", sourceURL: "https://example.com/demo", outputFileName: "Demo", category: "Demo")
+        let draft = try ModuleBatchEdit(category: "", format: .loon, targets: [.local,.gitHub], interval: 0).draft(for: row)
+        XCTAssertEqual(draft.category, "")
+        XCTAssertEqual(draft.outputFormat, .loon)
+        XCTAssertEqual(draft.storageTargets, [.local,.gitHub])
+        XCTAssertEqual(draft.refreshIntervalMinutes, 0)
+        XCTAssertEqual(draft.sourceURL, row.sourceURL)
+        XCTAssertThrowsError(try ModuleBatchEdit(targets: []).draft(for: row))
+        XCTAssertThrowsError(try ModuleBatchEdit(interval: 10081).draft(for: row))
+        var progress = ModuleRunSummary(total: 2)
+        progress.record(ModuleUpdateOutcome(moduleID: row.id, failures: 2, contentChanged: false, history: []))
+        progress.record(ModuleUpdateOutcome(moduleID: UUID(), failures: 0, contentChanged: true, history: []))
+        XCTAssertEqual(progress.completed, 2)
+        XCTAssertEqual(progress.failed, [row.id])
+    }
+
+    func testPreferenceBackupRoundTripAndExclusions() throws {
+        var settings = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        XCTAssertTrue(settings.moduleShortcuts.valid)
+        settings.githubToken = "exclude-marker"
+        settings.localPublishedFilePaths = ["exclude-marker"]
+        settings.favoriteCategories = ["A"]
+        settings.savedModuleFilters = [SavedModuleFilter(name: "A", category: "A", state: .failed, query: "demo")]
+        let data = try JSONEncoder().encode(WorkspacePreferences(settings: settings, templates: []))
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("exclude-marker"))
+        var backup = try JSONDecoder().decode(WorkspacePreferences.self, from: data)
+        var destination = AppSettings()
+        destination.githubToken = "untouched"
+        destination.favoriteCategories = ["B"]
+        destination.refreshIntervalMinutes = 0
+        var templates = [ModuleTemplate]()
+        let preview = backup.differences(from: WorkspacePreferences(settings: destination, templates: []))
+        for action in ["新增", "覆盖", "跳过"] { XCTAssertTrue(preview.contains { $0.hasPrefix(action) }) }
+        try backup.merge(into: &destination, templates: &templates)
+        XCTAssertEqual(destination.githubToken, "untouched")
+        XCTAssertEqual(destination.favoriteCategories, ["B", "A"])
+        XCTAssertEqual(destination.savedModuleFilters, settings.savedModuleFilters)
+        backup.shortcuts.add = backup.shortcuts.refresh
+        XCTAssertThrowsError(try backup.validate())
+    }
+}

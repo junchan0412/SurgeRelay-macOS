@@ -24,7 +24,7 @@ enum WebManagementStateBuilder {
                 localDirectoriesByClient: Dictionary(uniqueKeysWithValues: ModuleOutputFormat.allCases
                     .filter { settings.isLocalPublishingEnabled(for: $0) }.map {
                         ($0.rawValue, settings.localModuleDirectory(for: $0))
-                    })))
+                    })), favoriteCategories: settings.favoriteCategories)
     }
 
     static func moduleProjection(snapshot: WebCoreSnapshot) throws -> [WebModulePayload] {

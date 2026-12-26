@@ -16,6 +16,8 @@ struct ModulesView: View {
     @State private var selectedLocalImportCandidateIDs = Set<String>()
     @State private var isBatchSelecting = false
     @State private var batchSelectedModuleIDs = Set<UUID>()
+    @State private var conditions = SavedModuleFilter()
+    @State private var showsBatchEditor = false
     @State private var sidebarPresentation = SidebarPresentation.empty
     @AppStorage("ModulesView.sidebarFilter") private var sidebarFilter = ModuleFilter.all
     @AppStorage("ModulesView.sortOrder") private var sortOrder = ModuleSortOrder.nameAsc
@@ -30,7 +32,7 @@ struct ModulesView: View {
 
     private var sidebarRefreshToken: SidebarRefreshKey {
         SidebarRefreshKey(revision: model.moduleRevision, query: normalizedSearchText, filter: sidebarFilter,
-                          sort: sortOrder,
+                          conditions: conditions, sort: sortOrder,
                           contentKeys: contentIndexState.contentIndexCacheKeys)
     }
 
@@ -70,14 +72,16 @@ struct ModulesView: View {
         let metadata = metadataIndexState
         let filter = sidebarFilter
         let sort = sortOrder
+        let dimensions = conditions
         let (nextMetadata, next) = await Task.detached(priority: .userInitiated) {
             let plan = ModuleSearchIndex.filterPlan(modules: modules, query: query, contentState: content, metadataState: metadata)
-            let filtered = filter == .all ? plan.matches : plan.matches.filter { filter.matches($0) }
+            let customized = plan.matches.filter(dimensions.matches)
+            let filtered = customized.filter(filter.matches)
             let sorted = sort.sorted(filtered)
             let presentation = SidebarPresentation(
                 sections: ModuleSidebarSectionPlanner.sections(for: sorted),
                 filteredModulesAreEmpty: sorted.isEmpty, allModulesAreEmpty: modules.isEmpty,
-                filterCounts: ModuleFilter.counts(for: plan.matches),
+                filterCounts: ModuleFilter.counts(for: customized),
                 resultCount: sorted.count
             )
             return (plan.metadataState, presentation)
@@ -88,6 +92,7 @@ struct ModulesView: View {
     }
 
     private func showModules(_ filter: ModuleFilter) {
+        conditions = SavedModuleFilter()
         sidebarFilter = filter
         searchText = ""
         let matches = sortOrder.sorted(model.modules.filter(filter.matches))
@@ -112,7 +117,10 @@ struct ModulesView: View {
                 sortOrder: $sortOrder,
                 isBatchSelecting: $isBatchSelecting,
                 batchSelectedModuleIDs: $batchSelectedModuleIDs,
+                conditions: $conditions,
+                editBatch: { showsBatchEditor = true },
                 deleteCandidate: $deleteCandidate,
+                copyModule: { editorRoute = ModuleEditorRoute(module: nil, draft: .copySettings(of: $0)) },
                 editModule: presentEditor,
                 textEditModule: { textEditModule = $0 },
                 addModule: { editorRoute = ModuleEditorRoute(module: nil) },
@@ -129,9 +137,13 @@ struct ModulesView: View {
             )
         }
         .navigationTitle("Surge Relay")
+        .onReceive(NotificationCenter.default.publisher(for: .relayAddModule)) { _ in
+            if editorRoute == nil { editorRoute = ModuleEditorRoute(module: nil) }
+        }
         .onChange(of: model.selectedModuleID) { previous, current in
             guard previous == nil || previous == AppModel.overviewSelectionID || previous == AppModel.activitySelectionID,
                   let module = model.modules.first(where: { $0.id == current }) else { return }
+            if !conditions.matches(module) { conditions = SavedModuleFilter() }
             if !sidebarFilter.matches(module) { sidebarFilter = .all }
             if !normalizedSearchText.isEmpty,
                !sidebarPresentation.sections.contains(where: { $0.modules.contains { $0.id == current } }) {
@@ -146,9 +158,15 @@ struct ModulesView: View {
                 module: route.module,
                 defaultStorageLocation: .preferredDefault(
                     publishToLocal: model.settings.publishToLocal
-                )
+                ), initialDraft: route.draft
             )
                 .environment(model)
+        }
+        .sheet(item: $model.preflight) { check in
+            PublishCheckView(check: check, edit: presentEditor) {
+                isBatchSelecting = false
+                batchSelectedModuleIDs.removeAll()
+            }.environment(model)
         }
         .sheet(item: $model.pendingPublishPreview) { preview in
             PublishReviewView(preview: preview).environment(model)
@@ -170,6 +188,12 @@ struct ModulesView: View {
                 selectedCandidateIDs: $selectedLocalImportCandidateIDs
             )
             .environment(model)
+        }
+        .sheet(isPresented: $showsBatchEditor) {
+            ModuleBatchSheet(ids: batchSelectedModuleIDs) {
+                batchSelectedModuleIDs.removeAll()
+                isBatchSelecting = false
+            }.environment(model)
         }
         .sheet(isPresented: $model.presentsSettings) {
             VStack(spacing: 0) {
@@ -276,7 +300,9 @@ private struct ModuleEditorRoute: Identifiable {
     let id: UUID
     let module: RelayModule?
 
-    init(module: RelayModule?) {
+    let draft: ModuleDraft?
+    init(module: RelayModule?, draft: ModuleDraft? = nil) {
+        self.draft = draft
         self.module = module
         id = module?.id ?? UUID()
     }
@@ -286,6 +312,7 @@ private struct SidebarRefreshKey: Equatable {
     var revision: UInt64
     var query: String
     var filter: ModuleFilter
+    var conditions: SavedModuleFilter
     var sort: ModuleSortOrder
     var contentKeys: [UUID: String]
 }

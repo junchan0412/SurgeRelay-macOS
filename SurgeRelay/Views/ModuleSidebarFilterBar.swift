@@ -4,6 +4,9 @@ struct ModuleSidebarFilterBar: View {
     @Binding var selection: ModuleFilter
     @Binding var sortOrder: ModuleSortOrder
     @Binding var searchText: String
+    @Environment(AppModel.self) private var model
+    @Binding var conditions: SavedModuleFilter
+    @State private var showsLibrary = false
     let counts: [ModuleFilter: Int]
     let resultCount: Int
 
@@ -25,6 +28,12 @@ struct ModuleSidebarFilterBar: View {
                 Spacer(minLength: 0)
                 filterMenu
                 sortMenu
+                Button { showsLibrary = true } label: { Image(systemName: "tag") }
+                    .buttonStyle(.borderless).help("组合筛选、常用筛选和标签管理")
+                    .accessibilityLabel("筛选和标签管理")
+                    .popover(isPresented: $showsLibrary) {
+                        ModuleLibraryPanel(conditions: $conditions, preset: $selection, query: $searchText).environment(model)
+                    }
             }
 
             HStack(spacing: 4) {
@@ -33,18 +42,19 @@ struct ModuleSidebarFilterBar: View {
                 }
             }
 
-            if selection != .all || hasSearchQuery {
+            if selection != .all || hasSearchQuery || !conditions.summary.isEmpty {
                 HStack(spacing: 6) {
                     Image(systemName: selection == .all ? "magnifyingglass" : selection.systemImage)
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(Design.Palette.accent)
-                    Text(activeFilterSummary)
+                    Text([activeFilterSummary, conditions.summary].filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: 4)
                     Button("重置") {
+                        conditions = SavedModuleFilter()
                         selection = .all
                         searchText = ""
                     }
@@ -156,5 +166,98 @@ struct ModuleSidebarFilterBar: View {
         .accessibilityLabel("模块排序")
         .accessibilityValue(sortOrder.title)
         .accessibilityIdentifier("modules.sort-menu")
+    }
+}
+
+private struct ModuleLibraryPanel: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @Binding var conditions: SavedModuleFilter
+    @Binding var preset: ModuleFilter
+    @Binding var query: String
+    @State private var name = ""
+    @State private var original: String?
+    @State private var tag = ""
+    @State private var error: String?
+    @State private var deleting = false
+
+    var body: some View {
+        Form {
+            Section("组合筛选") {
+                Picker("标签", selection: $conditions.category) {
+                    Text("不限").tag(nil as String?)
+                    ForEach(model.commonCategories, id: \.self) { Text($0).tag(Optional($0)) }
+                }
+                Picker("输出客户端", selection: $conditions.format) {
+                    Text("不限").tag(nil as ModuleOutputFormat?)
+                    ForEach(ModuleOutputFormat.allCases) { Text($0.title).tag(Optional($0)) }
+                }
+                Picker("存放位置", selection: $conditions.storage) {
+                    Text("不限").tag(nil as ModuleStorageLocation?)
+                    ForEach(ModuleStorageLocation.allCases) { Text($0.title).tag(Optional($0)) }
+                }
+                Picker("更新状态", selection: $conditions.state) {
+                    Text("不限").tag(nil as ModuleUpdateState?)
+                    ForEach([ModuleUpdateState.current, .never, .failed, .updating], id: \.self) { Text($0.title).tag(Optional($0)) }
+                }
+            }
+            Section("常用筛选 · 包含当前搜索和快捷筛选") {
+                HStack {
+                    TextField("筛选名称", text: $name)
+                    Button("保存") {
+                        var item = conditions
+                        item.id = UUID()
+                        item.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                        item.query = query
+                        item.preset = preset
+                        model.settings.savedModuleFilters.append(item)
+                        model.saveSettings()
+                        name = ""
+                    }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                ForEach(model.settings.savedModuleFilters) { item in
+                    HStack {
+                        Button(item.name) { conditions = item; preset = item.preset; query = item.query; dismiss() }
+                        Spacer()
+                        Button("移除") {
+                            model.settings.savedModuleFilters.removeAll { $0.id == item.id }
+                            model.saveSettings()
+                        }
+                    }.buttonStyle(.borderless)
+                }
+            }
+            Section("管理标签") {
+                Picker("原标签", selection: $original) {
+                    Text("新增标签").tag(nil as String?)
+                    ForEach(model.commonCategories, id: \.self) { Text($0).tag(Optional($0)) }
+                }.onChange(of: original) { _, new in tag = new ?? "" }
+                HStack {
+                    TextField("标签名", text: $tag)
+                    Button(original == nil ? "新增" : "重命名") { change(tag) }
+                        .disabled(tag.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || tag == original)
+                    if original != nil { Button("删除", role: .destructive) { deleting = true } }
+                }
+                if let error { Text(error).foregroundStyle(.red) }
+            }
+        }.formStyle(.grouped).frame(width: 370, height: 485)
+        .alert("删除标签“\(original ?? "")”？", isPresented: $deleting) {
+            Button("删除标签", role: .destructive) { change("") }
+            Button("取消", role: .cancel) {}
+        } message: { Text("保留模块，清除其标签并移除引用此标签的常用筛选。") }
+    }
+
+    private func change(_ value: String) {
+        let old = original
+        Task {
+            do {
+                try await model.changeCategory(from: old, to: value)
+                if old != nil && conditions.category == old {
+                    conditions.category = value.isEmpty ? nil : value.trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                original = nil
+                tag = ""
+                error = nil
+            } catch { self.error = error.localizedDescription }
+        }
     }
 }

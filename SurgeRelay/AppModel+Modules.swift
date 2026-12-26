@@ -12,6 +12,73 @@ enum ModuleDeletionMode: Sendable {
 
 @MainActor
 extension AppModel {
+    var commonCategories: [String] {
+        let used = ModuleDraft.commonCategories(from: modules.map(\.category))
+        return used + settings.favoriteCategories.filter { !used.contains($0) }
+    }
+
+    func changeCategory(from old: String?, to new: String) async throws {
+        guard !isWorking, workspaceIsActive, !isWorkspaceTransitioning, pendingModuleSaves.isEmpty else { throw PreviewContentSaveError.busy }
+        let value = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard old.map(commonCategories.contains) ?? !value.isEmpty,
+              value.isEmpty || !commonCategories.contains(value) else { throw RelayError.invalidOutput("标签已存在或无效。") }
+        var changed = Set<UUID>()
+        if let old {
+            settings.favoriteCategories.removeAll { $0 == old }
+            for index in modules.indices where modules[index].category == old {
+                modules[index].category = value
+                modules[index].scriptHubSubscription?.category = value.isEmpty ? nil : value
+                changed.insert(modules[index].id)
+            }
+            if value.isEmpty { settings.savedModuleFilters.removeAll { $0.category == old } }
+            else {
+                for i in settings.savedModuleFilters.indices where settings.savedModuleFilters[i].category == old {
+                    settings.savedModuleFilters[i].category = value
+                }
+            }
+        }
+        if !value.isEmpty { settings.favoriteCategories.append(value) }
+        if !changed.isEmpty {
+            registerLocalChange()
+            invalidateModuleSummaryCache()
+            try persistModules()
+        }
+        saveSettings()
+        try await flushPersistence()
+        if !changed.isEmpty, workspaceIsActive { _ = await refreshModuleOutputs(moduleIDs: changed) }
+    }
+
+    func enqueueBatch(_ drafts: [(UUID?, ModuleDraft)]) async throws {
+        guard workspaceIsActive, !isWorkspaceTransitioning, !isWorking, pendingModuleSaves.isEmpty,
+              !drafts.isEmpty else { throw PreviewContentSaveError.busy }
+        var planned = modules
+        var saves: [PendingModuleSave] = []
+        for (id, draft) in drafts {
+            let root = settings.localModuleDirectory(for: draft.outputFormat)
+            if let id {
+                guard let i = planned.firstIndex(where: { $0.id == id }),
+                      let plan = try ModuleDraftPlanner.updatePlan(id: id, from: draft, modules: planned, localModuleDirectory: root) else { throw RelayError.moduleMissing }
+                guard plan.hasChanges else { continue }
+                planned[i] = plan.module
+                saves.append(PendingModuleSave(moduleID: id, draft: draft, refreshSource: plan.sourceChanged))
+            } else {
+                let module = try ModuleDraftPlanner.makeModule(from: draft, modules: planned, localModuleDirectory: root)
+                planned.append(module)
+                saves.append(PendingModuleSave(id: module.id, moduleID: nil, draft: draft, refreshSource: true))
+            }
+        }
+        guard !saves.isEmpty else { throw RelayError.invalidOutput("没有需要保存的更改。") }
+        pendingModuleSaves.append(contentsOf: saves)
+        do { try await persistPendingModuleSaves() }
+        catch {
+            let ids = Set(saves.map(\.id))
+            pendingModuleSaves.removeAll { ids.contains($0.id) }
+            enqueueConfiguration(pendingModuleSaves, fileName: "pending-module-saves.json")
+            throw error
+        }
+        schedulePendingModuleSaves()
+    }
+
     func addModule(from draft: ModuleDraft) throws {
         guard !isWorking else { throw PreviewContentSaveError.busy }
         try applyModuleAddition(from: draft, id: UUID(), schedulesRefresh: true)

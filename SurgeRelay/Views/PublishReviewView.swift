@@ -94,3 +94,49 @@ private struct PublishPreviewSummaryView: View {
         }
     }
 }
+
+struct PublishCheckView: View {
+    @Environment(AppModel.self) private var model
+    let check: PublishCheck
+    let edit: (RelayModule) -> Void
+    let finished: () -> Void
+
+    private var items: [RelayModule] {
+        model.modules.filter { check.selected?.contains($0.id) ?? $0.hasGitHubStorageTarget }
+    }
+
+    var body: some View {
+        let rows = items
+        let conflicts = PublishCheck.duplicates(model.modules, settings: model.settings, githubOnly: check.selected == nil).intersection(rows.map(\.id))
+        let missing = rows.filter { check.problem($0, settings: model.settings) != nil }
+        VStack(alignment: .leading, spacing: 12) {
+            Text("发布前检查").font(.title2.bold())
+            Text("\(Set(rows.map { $0.outputFormat.title }).sorted().joined(separator: "、")) · \(rows.count) 个模块 · \(conflicts.count) 个路径冲突 · \(missing.count) 项待检查")
+            List(rows) { item in
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(item.name + " · " + item.outputFormat.title + " · " + (check.selected == nil ? "GitHub" : item.displayStorageLocationTitle))
+                        Text(item.publishedRelativePath).font(.caption.monospaced()).textSelection(.enabled)
+                        if conflicts.contains(item.id) { Text("输出路径重复").foregroundStyle(.red) }
+                        if let problem = check.problem(item, settings: model.settings) { Text(problem).foregroundStyle(.orange) }
+                    }
+                    Spacer()
+                    Button("编辑配置") { model.preflight = nil; edit(item) }
+                }
+            }
+            HStack {
+                Button("取消", role: .cancel) { model.preflight = nil }
+                Button("发布设置…") { model.preflight = nil; model.settingsPage = .publishing; model.presentsSettings = true }
+                Spacer()
+                Button("继续发布") {
+                    model.preflight = nil
+                    Task {
+                        if let ids = check.selected {
+                            if await model.publishModules(moduleIDs: ids) { finished() }
+                        } else { await model.publishAll() }
+                    }
+                }.buttonStyle(.borderedProminent).disabled(rows.isEmpty || !conflicts.isEmpty || model.isWorking)
+            }
+        }.padding(20).frame(width: 620, height: 460)
+    }
+}

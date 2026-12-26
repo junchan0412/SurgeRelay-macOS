@@ -169,7 +169,7 @@
       if (row) row.hidden = !custom;
     }
 
-    function populateCommonCategories(modules = []) {
+    function populateCommonCategories(modules = [], favorites = []) {
       const select = ui.commonCategories;
       if (!select) return;
       const counts = new Map();
@@ -177,6 +177,7 @@
         const category = (module.category || '').trim();
         if (category) counts.set(category, (counts.get(category) || 0) + 1);
       }
+      for (const tag of favorites) if (!counts.has(tag)) counts.set(tag, 0);
       const categories = [...counts].sort(([left, a], [right, b]) =>
         b - a || left.localeCompare(right, undefined, { numeric: true }) || (left < right ? -1 : 1));
       const option = (value, label) => {
@@ -212,7 +213,7 @@
       if (ui.saveModule) ui.saveModule.textContent = isEditing ? '保存' : '添加';
       if (form.name) form.name.value = module?.name || '';
       if (form.category) form.category.value = module?.category || '';
-      populateCommonCategories(context.state?.modules);
+      populateCommonCategories(context.state?.modules, context.state?.favoriteCategories);
       if (ui.iconURLPreview) ui.iconURLPreview.dataset.fallbackIconUrl = module && !module.customIconURL ? (module.iconURL || '') : '';
       if (form.iconURL) form.iconURL.value = module?.customIconURL || '';
       updateIconURLPreview();

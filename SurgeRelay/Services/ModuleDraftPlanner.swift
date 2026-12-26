@@ -201,6 +201,9 @@ enum ModuleDraftPlanner {
         module.sourceFormat = draft.sourceFormat
         module.outputFormat = draft.outputFormat
         module.outputFileName = normalizedDraft.outputFileName
+        if module.category != normalizedDraft.category {
+            module.scriptHubSubscription?.category = normalizedDraft.category.isEmpty ? nil : normalizedDraft.category
+        }
         module.category = normalizedDraft.category
         module.moduleDescription = normalizedDraft.moduleDescription
         module.outputFolder = normalizedDraft.outputFolder

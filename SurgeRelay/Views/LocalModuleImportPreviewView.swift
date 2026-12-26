@@ -11,6 +11,7 @@ struct LocalModuleImportPreviewView: View {
     @State private var isRefreshing = false
     @State private var refreshError: String?
     @State private var editedFields: [String: Set<WritableKeyPath<LocalModuleScanCandidate, String>>] = [:]
+    @State private var destinations: [String: ModuleOutputFormat] = [:]
     @State private var sourceWatcher = LocalSourceWatcher()
 
     init(
@@ -24,7 +25,11 @@ struct LocalModuleImportPreviewView: View {
     }
 
     private var selectedCandidates: [LocalModuleScanCandidate] {
-        candidates.filter { selectedCandidateIDs.contains($0.id) }
+        candidates.filter { selectedCandidateIDs.contains($0.id) }.map { item in
+            var copy = item
+            copy.outputFormat = destinations[item.id] ?? item.outputFormat
+            return copy
+        }
     }
 
     private var hasInvalidSelection: Bool {
@@ -200,7 +205,15 @@ struct LocalModuleImportPreviewView: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(isSelected ? .primary : .secondary)
                         .lineLimit(1)
-                    MetadataPill(candidate.relationshipSummary)
+                    Picker("客户端", selection: Binding(get: { destinations[candidate.id] ?? candidate.outputFormat },
+                        set: { destinations[candidate.id] = $0 })) {
+                        ForEach(ModuleOutputFormat.allCases.filter { format in
+                            format == candidate.outputFormat || (model.settings.isLocalPublishingEnabled(for: format) &&
+                                LocalSourcePathResolver.canonicalDirectoryURL(for: model.settings.localModuleDirectory(for: format)) ==
+                                LocalSourcePathResolver.canonicalDirectoryURL(for: candidate.rootDirectoryPath ?? "") &&
+                                LocalModuleScanner.accepts(URL(fileURLWithPath: candidate.relativePath), outputFormat: format))
+                        }) { Text($0.title).tag($0) }
+                    }.fixedSize().help("仅可选择共用此目录且兼容原文件格式的客户端")
                     Spacer()
                     Text(candidate.localStorageRelativePath)
                         .font(.system(size: 11, design: .monospaced))
@@ -229,6 +242,10 @@ struct LocalModuleImportPreviewView: View {
                 }
                 .disabled(!isSelected)
 
+                if model.modules.contains(where: { ModuleSourceIdentity.matches($0.updateSourceURL, candidate.sourceURL) || $0.publishedRelativePath == candidate.relativePath }) ||
+                    candidates.contains(where: { $0.id != candidate.id && ModuleSourceIdentity.matches($0.sourceURL, candidate.sourceURL) }) {
+                    Label("来源或文件路径重复，请核对客户端和所选项目", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                }
                 Text(candidate.sourceURL.removingPercentEncoding ?? candidate.sourceURL)
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(.secondary)
@@ -298,6 +315,7 @@ struct LocalModuleImportPreviewView: View {
             let retainedIDs = Set(candidates.compactMap { candidate in
                 previous[candidate.id]?.rootDirectoryPath == candidate.rootDirectoryPath ? candidate.id : nil
             })
+            destinations = destinations.filter { retainedIDs.contains($0.key) }
             selectedCandidateIDs.formIntersection(retainedIDs)
             editedFields = editedFields.filter { retainedIDs.contains($0.key) }
             skippedFiles = report.skippedFiles
@@ -315,5 +333,80 @@ struct LocalModuleImportPreviewView: View {
         await model.importLocalModules(selected)
         isImporting = false
         dismiss()
+    }
+}
+
+struct ModuleLinksSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var links = ""
+    @State private var rows: [Row] = []
+    @State private var error: String?
+    @State private var busy = false
+    private struct Row: Identifiable {
+        let id = UUID()
+        var draft: ModuleDraft
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(rows.isEmpty ? "批量添加链接 · 每行一个 HTTP 或 HTTPS 地址" : "导入预览 · \(rows.count) 个模块").font(.headline)
+            if rows.isEmpty {
+                TextEditor(text: $links).font(.body.monospaced()).border(.secondary.opacity(0.3))
+            } else {
+                List($rows) { $row in
+                    VStack(alignment: .leading) {
+                        Text(row.draft.sourceURL).font(.caption).lineLimit(1).truncationMode(.middle)
+                        HStack {
+                            TextField("模块名称", text: $row.draft.name)
+                            TextField("标签", text: $row.draft.category)
+                            Picker("客户端", selection: $row.draft.outputFormat) {
+                                ForEach(ModuleOutputFormat.allCases) { Text($0.title).tag($0) }
+                            }.labelsHidden().fixedSize()
+                            Picker("存放", selection: $row.draft.storageLocation) {
+                                ForEach(ModuleStorageLocation.allCases) { Text($0.title).tag($0) }
+                            }.labelsHidden().fixedSize()
+                            Button("移除") { rows.removeAll { $0.id == row.id } }.buttonStyle(.borderless)
+                        }
+                        if let duplicate = row.draft.duplicate(in: model.modules) {
+                            Text("来源或路径与“\(duplicate.name)”重复").foregroundStyle(.orange)
+                        } else if rows.contains(where: { $0.id != row.id && (ModuleSourceIdentity.matches($0.draft.sourceURL, row.draft.sourceURL) || $0.draft.publishedRelativePath() == row.draft.publishedRelativePath()) }) {
+                            Text("本批次有相同来源或路径，请核对客户端及名称").foregroundStyle(.orange)
+                        }
+                    }.padding(.vertical, 4)
+                }
+            }
+            if let error { Text(error).foregroundStyle(.red) }
+            HStack {
+                Button("取消", role: .cancel) { dismiss() }
+                Spacer()
+                if rows.isEmpty {
+                    Button("预览") {
+                        let items = links.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                        let drafts = items.map { link in
+                            var draft = ModuleDraft(defaultStorageLocation: .preferredDefault(publishToLocal: model.settings.publishToLocal))
+                            draft.sourceURL = link
+                            draft.name = FilenameSanitizer.suggestedName(from: link)
+                            return Row(draft: draft)
+                        }
+                        guard !drafts.isEmpty, drafts.allSatisfy({ $0.draft.validationIssue == nil && URL(string: $0.draft.sourceURL)?.isFileURL == false }) else {
+                            error = "请逐行填写有效的 HTTP 或 HTTPS 地址。"; return
+                        }
+                        rows = drafts
+                        error = nil
+                    }.buttonStyle(.borderedProminent)
+                } else {
+                    Button("返回链接") { rows = []; error = nil }
+                    Button("确认添加") {
+                        busy = true
+                        Task {
+                            defer { busy = false }
+                            do { try await model.enqueueBatch(rows.map { (nil, $0.draft) }); dismiss() }
+                            catch { self.error = error.localizedDescription }
+                        }
+                    }.buttonStyle(.borderedProminent)
+                }
+            }
+        }.padding(22).frame(width: 740, height: 490).disabled(busy).interactiveDismissDisabled(busy)
     }
 }

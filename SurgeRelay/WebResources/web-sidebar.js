@@ -37,16 +37,17 @@
       ui.failureFilter.setAttribute('aria-pressed', filterState.failuresOnly ? 'true' : 'false');
       const failureFilterLabel = ui.failureFilter.querySelector('span:last-child');
       if (failureFilterLabel) failureFilterLabel.textContent = filterState.label;
-      const modules = logic.sidebarModules(state.modules, {
+      const filtered = logic.sidebarModules(state.modules, {
         query, scope,
         failuresOnly: filterState.failuresOnly
       });
+      const modules = options.filterLibrary?.(filtered) ?? filtered;
       const selectedID = getSelectedID();
       const count = documentRef?.querySelector?.('#module-count');
-      const resultCount = query || scoped || filterState.failuresOnly ? `${modules.length} / ${state.modules.length}` : String(modules.length);
+      const resultCount = query || scoped || filterState.failuresOnly || modules.length !== filtered.length ? `${modules.length} / ${state.modules.length}` : String(modules.length);
       if (count) count.textContent = resultCount;
       if (ui.searchStatus) {
-        const message = query || scoped || filterState.failuresOnly ? `找到 ${modules.length} 个模块，共 ${state.modules.length} 个` : '';
+        const message = query || scoped || filterState.failuresOnly || modules.length !== filtered.length ? `找到 ${modules.length} 个模块，共 ${state.modules.length} 个` : '';
         if (ui.searchStatus.textContent !== message) ui.searchStatus.textContent = message;
       }
       for (const [element, id] of [[ui.overview, 'overview'], [ui.history, 'activity'], [ui.tools, 'tools']]) {
@@ -146,6 +147,7 @@
       resetWorkspace,
       render,
       setScope,
+      getScope: () => scope,
       toggleFailuresOnly,
       clearSearch,
       handleSearchKeydown,

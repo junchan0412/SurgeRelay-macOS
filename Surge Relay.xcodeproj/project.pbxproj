@@ -60,6 +60,7 @@
 		A28A28A28A28A28A28A28A28 /* ModuleEditorSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = B28B28B28B28B28B28B28B28 /* ModuleEditorSections.swift */; };
 		A19A19A19A19A19A19A19A19 /* ModuleDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19B19B19B19B19B19B19B19 /* ModuleDraft.swift */; };
 		A30A30A30A30A30A30A30A30 /* ModuleFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30B30B30B30B30B30B30B30 /* ModuleFilter.swift */; };
+		A41B41B41B41B41B41B41B41 /* SavedModuleFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B41C41C41C41C41C41C41C41 /* SavedModuleFilter.swift */; };
 		A29A29A29A29A29A29A29A29 /* ModuleSourceModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B29B29B29B29B29B29B29B29 /* ModuleSourceModels.swift */; };
 		A05660309F74404FA544CE69 /* ConversionTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86D0B8C8737042C0AE6ED321 /* ConversionTool.swift */; };
 		A20A20A20A20A20A20A20A20 /* ModuleOutputPath.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20B20B20B20B20B20B20B20 /* ModuleOutputPath.swift */; };
@@ -384,6 +385,7 @@
 		B28B28B28B28B28B28B28B28 /* ModuleEditorSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleEditorSections.swift; sourceTree = "<group>"; };
 		B19B19B19B19B19B19B19B19 /* ModuleDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleDraft.swift; sourceTree = "<group>"; };
 		B30B30B30B30B30B30B30B30 /* ModuleFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleFilter.swift; sourceTree = "<group>"; };
+		B41C41C41C41C41C41C41C41 /* SavedModuleFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedModuleFilter.swift; sourceTree = "<group>"; };
 		B29B29B29B29B29B29B29B29 /* ModuleSourceModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleSourceModels.swift; sourceTree = "<group>"; };
 		86D0B8C8737042C0AE6ED321 /* ConversionTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConversionTool.swift"; sourceTree = "<group>"; };
 		B20B20B20B20B20B20B20B20 /* ModuleOutputPath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModuleOutputPath.swift; sourceTree = "<group>"; };
@@ -741,6 +743,7 @@
 				C16C16C16C16C16C16C16C16 /* ModuleCollectionSummary.swift */,
 				B19B19B19B19B19B19B19B19 /* ModuleDraft.swift */,
 				B30B30B30B30B30B30B30B30 /* ModuleFilter.swift */,
+				B41C41C41C41C41C41C41C41 /* SavedModuleFilter.swift */,
 				B20B20B20B20B20B20B20B20 /* ModuleOutputPath.swift */,
 				B29B29B29B29B29B29B29B29 /* ModuleSourceModels.swift */,
 				86D0B8C8737042C0AE6ED321 /* ConversionTool.swift */,
@@ -1199,6 +1202,7 @@
 				94D94D94D94D94D94D94D94D /* ModuleSearchIndex.swift in Sources */,
 				A19A19A19A19A19A19A19A19 /* ModuleDraft.swift in Sources */,
 				A30A30A30A30A30A30A30A30 /* ModuleFilter.swift in Sources */,
+				A41B41B41B41B41B41B41B41 /* SavedModuleFilter.swift in Sources */,
 				A29A29A29A29A29A29A29A29 /* ModuleSourceModels.swift in Sources */,
 				A05660309F74404FA544CE69 /* ConversionTool.swift in Sources */,
 				A20A20A20A20A20A20A20A20 /* ModuleOutputPath.swift in Sources */,
@@ -1362,7 +1366,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-			CURRENT_PROJECT_VERSION = 125;
+			CURRENT_PROJECT_VERSION = 126;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -1376,7 +1380,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-			MARKETING_VERSION = 3.8.1;
+			MARKETING_VERSION = 3.8.2;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1460,7 +1464,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-			CURRENT_PROJECT_VERSION = 125;
+			CURRENT_PROJECT_VERSION = 126;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -1480,7 +1484,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-			MARKETING_VERSION = 3.8.1;
+			MARKETING_VERSION = 3.8.2;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

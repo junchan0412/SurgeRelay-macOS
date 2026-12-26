@@ -2,6 +2,9 @@ import Foundation
 
 @MainActor
 enum WebManagementAPI {
+    private struct TagChange: Decodable { let original: String?; let value: String }
+    private struct BatchChange: Decodable { let ids: Set<UUID>; let edit: ModuleBatchEdit }
+
     static func response(for request: WebHTTPRequest, model: AppModel) async -> WebHTTPResponse {
         if !request.path.hasPrefix("/api/") {
             return WebManagementAssets.assetResponse(for: request.path)
@@ -82,6 +85,17 @@ enum WebManagementAPI {
                     status: accepted ? 202 : 409,
                     reason: accepted ? "Accepted" : "Conflict"
                 )
+            case ("POST", "/api/categories"):
+                let change = try request.decodeBody(TagChange.self)
+                try await model.changeCategory(from: change.original, to: change.value)
+                return .json(ActionPayload(ok: true, message: "标签已更新"))
+            case ("POST", "/api/modules/batch"):
+                let change = try request.decodeBody(BatchChange.self)
+                let rows = model.modules.filter { change.ids.contains($0.id) }
+                guard !rows.isEmpty, rows.count == change.ids.count else { throw RelayError.moduleMissing }
+                let drafts = try rows.map { ($0.id as UUID?, try validatedModuleDraft(change.edit.draft(for: $0), model: model)) }
+                try await model.enqueueBatch(drafts)
+                return .json(ActionPayload(ok: true, message: "批量修改已加入保存队列"))
             case ("POST", "/api/modules"):
                 guard !model.isWorking else { throw PreviewContentSaveError.busy }
                 let mutation = try request.decodeBody(WebModuleMutation.self)
@@ -392,6 +406,8 @@ enum WebManagementAPI {
         ("/api/publish", ["POST"], "执行已预览的发布"),
         ("/api/update-all", ["POST"], "更新所有可更新模块"),
         ("/api/cancel-work", ["POST"], "取消当前任务"),
+        ("/api/categories", ["POST"], "管理工作区标签"),
+        ("/api/modules/batch", ["POST"], "批量修改模块"),
         ("/api/modules", ["POST"], "添加模块"),
         ("/api/modules/validate", ["POST"], "预检模块配置，不写入或启动任务"),
         ("/api/modules/:moduleID", ["PUT", "DELETE"], "编辑或删除模块"),

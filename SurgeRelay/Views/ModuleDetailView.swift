@@ -27,7 +27,6 @@ struct ModuleDetailView: View {
                     onOpenPreview: onOpenPreview,
                     loadSyncComparison: loadSyncComparison
                 )
-                ArgumentsSection(module: module, argumentInfo: $argumentInfo)
                 PublishingSection(
                     module: module,
                     localOutput: $localOutput,
@@ -40,6 +39,7 @@ struct ModuleDetailView: View {
                 )
                 SourceAndStorageSection(module: module)
                 SynchronizationSection(module: module, loadSyncComparison: loadSyncComparison)
+                ArgumentsSection(module: module, argumentInfo: $argumentInfo)
                 AdvancedSection(module: module)
             }
             .frame(maxWidth: 960, alignment: .topLeading)

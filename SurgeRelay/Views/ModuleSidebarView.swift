@@ -17,7 +17,13 @@ struct ModuleSidebarView: View {
     @Binding var sortOrder: ModuleSortOrder
     @Binding var isBatchSelecting: Bool
     @Binding var batchSelectedModuleIDs: Set<UUID>
+    @Binding var conditions: SavedModuleFilter
+    @State private var syncComparison: ModuleSyncComparison?
+    @State private var overrideComparison: RelayModule?
+    @FocusState private var searchFocused: Bool
+    let editBatch: () -> Void
     @Binding var deleteCandidate: ModuleDeleteCandidate?
+    let copyModule: (RelayModule) -> Void
     let editModule: (RelayModule) -> Void
     let textEditModule: (RelayModule) -> Void
     let addModule: () -> Void
@@ -35,6 +41,8 @@ struct ModuleSidebarView: View {
                 ModuleSidebarToolbarContent(
                     isBatchSelecting: $isBatchSelecting,
                     batchSelectedModuleIDs: $batchSelectedModuleIDs,
+                    visibleIDs: Set(sections.flatMap { $0.modules.map(\.id) }),
+                    editBatch: editBatch,
                     isScanningLocalModules: isScanningLocalModules,
                     addModule: addModule,
                     scanLocalModules: scanLocalModules
@@ -48,12 +56,13 @@ struct ModuleSidebarView: View {
                 selection: $sidebarFilter,
                 sortOrder: $sortOrder,
                 searchText: $searchText,
+                conditions: $conditions,
                 counts: filterCounts,
                 resultCount: resultCount
             )
             .padding(.horizontal, 16)
 
-            List(selection: $model.selectedModuleID) {
+            List(selection: Binding(get: { model.selectedModuleID }, set: { model.requestSelection($0) })) {
                 ForEach(sections) { section in
                     moduleSection(section)
                 }
@@ -71,6 +80,7 @@ struct ModuleSidebarView: View {
                                 .controlSize(.small)
                         } else {
                             Button("清除筛选与搜索") {
+                                conditions = SavedModuleFilter()
                                 sidebarFilter = .all
                                 searchText = ""
                             }
@@ -103,6 +113,8 @@ struct ModuleSidebarView: View {
         .clipped()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("modules.sidebar")
+        .sheet(item: $syncComparison) { ModuleSyncComparisonView(comparison: $0).environment(model) }
+        .sheet(item: $overrideComparison) { OverrideComparisonView(module: $0).environment(model) }
     }
 
     private var workspaceNavigation: some View {
@@ -149,7 +161,12 @@ struct ModuleSidebarView: View {
                     ForEach(workspaces.registry.workspaces) { workspace in
                         Button {
                             guard workspace.id != model.workspaceID else { return }
-                            Task { try? await workspaces.switchWorkspace(to: workspace.id) }
+                            model.afterLeavingEditor {
+                                Task {
+                                    do { try await workspaces.switchWorkspace(to: workspace.id) }
+                                    catch { model.presentedError = error.localizedDescription }
+                                }
+                            }
                         } label: {
                             Label(workspace.name, systemImage: workspace.id == model.workspaceID ? "checkmark" : "square.stack.3d.up")
                         }
@@ -215,7 +232,7 @@ struct ModuleSidebarView: View {
             badgeIsWarning: badgeIsWarning,
             isSelected: isSelected
         ) {
-            model.selectedModuleID = targetID
+            model.requestSelection(targetID)
         }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier(identifier)
@@ -228,6 +245,8 @@ struct ModuleSidebarView: View {
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             TextField("搜索模块", text: $searchText)
+                .focused($searchFocused)
+                .onReceive(NotificationCenter.default.publisher(for: .relayFocusSearch)) { _ in searchFocused = true }
                 .font(.system(size: 12))
                 .textFieldStyle(.plain)
                 .onExitCommand { searchText = "" }
@@ -303,13 +322,31 @@ struct ModuleSidebarView: View {
                 Toggle("", isOn: batchSelectionBinding(for: module.id))
                     .labelsHidden()
                     .toggleStyle(.checkbox)
-                    .help("勾选后随“发布所选”发布到该模块的存放位置")
-                    .accessibilityLabel("勾选发布 \(module.name)")
+                    .help("勾选后可批量修改或发布")
+                    .accessibilityLabel("选择模块 \(module.name)")
             }
             ModuleRow(
                 module: module,
                 isSelected: model.selectedModuleID == module.id
             )
+            if !isBatchSelecting && (module.state == .failed || module.localOutputError != nil || module.hasSyncConflict || module.hasOverrideConflict) {
+                Menu("处理") {
+                    Button("重试") { model.startUpdate(moduleID: module.id) }
+                        .disabled(!model.updateAdmission(for: module).isAccepted)
+                    Button("检查来源…") { editModule(module) }
+                    if module.hasSyncConflict {
+                        Button("查看同步冲突…") {
+                            Task {
+                                do { syncComparison = try await model.moduleSyncComparison(moduleID: module.id) }
+                                catch { model.presentedError = error.localizedDescription }
+                            }
+                        }.disabled(model.isWorking)
+                    }
+                    if module.hasOverrideConflict {
+                        Button("查看编辑冲突…") { overrideComparison = module }
+                    }
+                }.controlSize(.small).fixedSize()
+            }
         }
         .listRowBackground(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -323,6 +360,7 @@ struct ModuleSidebarView: View {
                 moduleID: module.id,
                 model: model,
                 deleteCandidate: $deleteCandidate,
+                copyModule: copyModule,
                 editModule: editModule,
                 textEditModule: textEditModule
             )
@@ -371,6 +409,7 @@ private struct ModuleSidebarContextMenu: View {
     let moduleID: UUID
     let model: AppModel
     @Binding var deleteCandidate: ModuleDeleteCandidate?
+    let copyModule: (RelayModule) -> Void
     let editModule: (RelayModule) -> Void
     let textEditModule: (RelayModule) -> Void
 
@@ -386,7 +425,7 @@ private struct ModuleSidebarContextMenu: View {
             if module.hasLocalStorageTarget {
                 Button("在访达中显示") { revealModuleInFinder(module) }
             }
-            Button("复制模块副本") { try? model.duplicateModule(id: module.id) }
+            Button("复制为新模块…") { copyModule(module) }
             Divider()
             Button("拷贝更新地址") { copyToPasteboard(module.updateSourceURL) }
             Button("拷贝输出路径") { copyToPasteboard(module.publishedRelativePath) }
@@ -535,7 +574,7 @@ private struct ModuleRow: View {
 
     private var subtitle: String {
         if module.localOutputError != nil {
-            return "本地输出异常 · " + module.publishedRelativePath
+            return module.localOutputError ?? "本地输出异常"
         }
         if module.state == .failed, let failureSummary {
             return failureSummary

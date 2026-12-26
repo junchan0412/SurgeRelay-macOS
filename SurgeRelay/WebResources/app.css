@@ -794,3 +794,23 @@ section.tool-panel > .tool-field-grid > :nth-child(5) { grid-column: 1 / -1; }
 .stage-metrics table { width: 100%; border-collapse: collapse; font-size: 11px; }
 .stage-metrics td, .stage-metrics th { padding: 6px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--row-divider); }
 .stage-metrics small { display: block; margin-top: 3px; color: var(--secondary-label); overflow-wrap: anywhere; }
+
+#library-open { color: var(--accent); background: none; padding: 3px 0; border: 0; cursor: pointer; }
+#library { width: min(460px, 94vw); }
+.library-body { display: grid; gap: 10px; }
+.library-body label, .library-actions { display: flex; align-items: center; gap: 8px; }
+.library-body label { justify-content: space-between; }
+.library-body select, .library-body input:not([type=checkbox]) { min-width: 0; max-width: 100%; padding: 6px; background: var(--fill); color: inherit; border: 1px solid var(--separator); border-radius: 6px; }
+.library-actions > :first-child { flex: 1; }
+.library-body details { display: grid; gap: 8px; }
+.library-body summary { color: var(--accent); cursor: pointer; }
+.library-body details > * { margin-block: 4px; }
+#batch-items { max-height: 180px; overflow: auto; }
+#batch-items label { justify-content: flex-start; overflow-wrap: anywhere; }
+#duplicate-hint { color: var(--orange); margin-bottom: 12px; }
+#leave-dialog { padding: 16px; }
+#leave-dialog .dialog-actions, .detail-toolbar-actions { flex-wrap: wrap; }
+#library[open] { display: flex; flex-direction: column; }
+#library .dialog-header { flex-shrink: 0; }
+.library-body { grid-template-columns: minmax(0, 1fr); padding-bottom: 20px; }
+.library-body details > select, .library-body details > input { display: block; width: 100%; }

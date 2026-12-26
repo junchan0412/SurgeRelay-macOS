@@ -7,6 +7,7 @@ struct WebStatePayload: Encodable, Sendable {
     var runtimeID: String? = nil
     var revision: UInt64? = nil
     var workspace: WebWorkspacePayload? = nil
+    var favoriteCategories: [String] = []
 }
 
 struct WebWorkspacePayload: Encodable, Sendable {
