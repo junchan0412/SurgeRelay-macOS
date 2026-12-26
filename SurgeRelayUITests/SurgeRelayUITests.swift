@@ -3,6 +3,28 @@ import XCTest
 
 final class SurgeRelayUITests: XCTestCase {
     @MainActor
+    func testAddModuleReusesExistingCategory() throws {
+        continueAfterFailure = false
+        let root = try makeQADirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        _ = try writeLayoutFixture(in: root)
+        let app = try launchBuiltApplication(in: root)
+        defer { app.terminate() }
+        let add = app.buttons["modules.add"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        add.click()
+        let field = app.textFields["module-editor.category"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        let menu = app.descendants(matching: .any)["module-editor.common-categories"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 3))
+        menu.click()
+        app.menuItems["Native Layout QA"].click()
+        XCTAssertEqual(field.value as? String, "Native Layout QA")
+        enterText("My tag", in: field, app: app)
+        app.buttons["取消"].click()
+    }
+
+    @MainActor
     func testSettingsEditorAndDetailWorkflow() throws {
         continueAfterFailure = false
         let qaDirectory = try makeQADirectory()

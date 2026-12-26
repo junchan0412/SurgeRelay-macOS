@@ -23,7 +23,7 @@ const requiredIDs = [
   'module-list', 'detail-content', 'search-input', 'clear-search', 'search-status',
   'filter-row', 'failure-filter', 'add-button', 'refresh-button', 'mobile-back', 'mobile-title', 'workspace-name', 'mobile-workspace-name', 'activity-status',
   'activity-stages', 'activity-percent', 'progress-track', 'progress-fill', 'activity-cancel', 'latest-update',
-  'module-dialog', 'module-dialog-message', 'module-dialog-busy', 'module-form', 'icon-url-preview',
+  'module-dialog', 'module-dialog-message', 'module-dialog-busy', 'module-form', 'icon-url-preview', 'common-categories',
   'output-path-preview', 'output-path-note', 'dialog-title', 'save-module-button',
   'advanced-master', 'advanced-master-content', 'advanced-options', 'native-module-note',
   'confirm-dialog', 'confirm-title', 'confirm-message', 'confirm-cancel', 'confirm-accept', 'tools-button',
@@ -124,6 +124,10 @@ class FakeElement {
 
   append(...children) {
     this.children.push(...children);
+  }
+
+  replaceChildren(...children) {
+    this.children = children;
   }
 
   focus() {}
@@ -538,6 +542,13 @@ assert.match(list.innerHTML, /Clean Module/, 'clearing search should restore cur
 
 document.querySelector('#add-button').dispatch('click');
 const form = document.querySelector('#module-form').elements;
+const categoryMenu = document.querySelector('#common-categories');
+assert.deepEqual(categoryMenu.children.map(item => item.value), ['', '#2 警条模块']);
+assert.equal(form.category.value, '', 'opening the editor does not apply a default tag');
+categoryMenu.value = '#2 警条模块';
+categoryMenu.dispatch('change');
+assert.equal(form.category.value, '#2 警条模块');
+assert.equal(categoryMenu.value, '', 'the same tag can be picked again after a manual edit');
 assert.equal(form.storageLocation.value, 'gitHub');
 assert.equal(document.querySelector('#workspace-name').textContent, '默认工作区');
 assert.equal(document.querySelector('#mobile-workspace-name').textContent, '默认工作区');
@@ -613,7 +624,7 @@ form.refreshIntervalMinutes.value = 'custom';
 form.refreshIntervalMinutes.dispatch('change');
 assert.equal(document.querySelector('#custom-refresh-row').hidden, false);
 form.customRefreshIntervalMinutes.value = '37';
-form.category.value = 'Ads';
+form.category.value += ' Ads';
 form.sourceFormat.value = 'quantumultX';
 form.iconURL.value = 'https://example.com/icon.png';
 document.querySelector('#module-form').dispatch('submit', { preventDefault() {} });
@@ -629,7 +640,7 @@ assert.deepEqual(JSON.parse(saveRequest.options.body), {
   outputFormat: 'surge',
   storageLocation: 'local',
   storageTargets: ['local', 'gitHub'],
-  category: 'Ads',
+  category: '#2 警条模块 Ads',
   iconURL: 'https://example.com/icon.png',
   outputFolder: 'Local',
   outputFileName: 'YouTube Ads.sgmodule',
@@ -697,9 +708,14 @@ const oldQueueAction = vm.runInContext("handleDetailClick({target:{closest:()=>(
 await flushAsync();
 assert.equal(capturedRequests.at(-1).options.headers.get('X-Relay-Workspace'), 'A', 'queue actions capture their originating workspace');
 context.workspaceState = { ...fakeState(), workspace: { id: 'B', name: 'Workspace B', isLegacyDefault: false } };
+context.workspaceState.modules.forEach(module => { module.category = ''; });
 vm.runInContext("selectedID='module-1'; editingID='module-1'; ui.search.value='old filter'; detailController.setTab('preview')", context);
 await vm.runInContext('applyState(workspaceState, false, true)', context);
 const requestsAfterWorkspaceSwitch = capturedRequests.length;
+vm.runInContext('openEditor()', context);
+assert.equal(categoryMenu.disabled, true);
+assert.deepEqual(categoryMenu.children.map(item => item.value), [''], 'no previous workspace tags remain');
+vm.runInContext('closeDialog(ui.moduleDialog)', context);
 finishQueueAction();
 await oldQueueAction;
 deferQueueAction = false;

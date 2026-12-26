@@ -18,7 +18,7 @@ Surge Relay 将 [Script-Hub](https://github.com/Script-Hub-Org/Script-Hub) 的�
    xattr -dr com.apple.quarantine "/Applications/Surge Relay.app"
    ```
 3. 在“设置 → 发布”分别启用客户端并选择其输出根目录。新配置默认只启用 Surge；也可开启“发布到 GitHub”并配置仓库与 Token。
-4. 添加模块并选择输出客户端；可扫描本地文件，或使用“多选 / 发布所选”按模块存放位置发布。
+4. 添加模块并选择输出客户端，可从“常用标签”复用当前工作区的标签，也可手动输入。支持扫描本地文件，或使用“多选 / 发布所选”按模块存放位置发布。
 5. 在“转换工具”粘贴规则或脚本，选择客户端后转换、复制或保存文件。
 
 > 后续更新推荐在 App 内使用“查看更新…”，通过 Sparkle 2 自动拉取并校验签名，无需再次执行 `xattr`。

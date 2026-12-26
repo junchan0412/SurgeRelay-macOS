@@ -169,6 +169,36 @@
       if (row) row.hidden = !custom;
     }
 
+    function populateCommonCategories(modules = []) {
+      const select = ui.commonCategories;
+      if (!select) return;
+      const counts = new Map();
+      for (const module of modules) {
+        const category = (module.category || '').trim();
+        if (category) counts.set(category, (counts.get(category) || 0) + 1);
+      }
+      const categories = [...counts].sort(([left, a], [right, b]) =>
+        b - a || left.localeCompare(right, undefined, { numeric: true }) || (left < right ? -1 : 1));
+      const option = (value, label) => {
+        const element = documentRef.createElement('option');
+        element.value = value;
+        element.textContent = label;
+        return element;
+      };
+      select.replaceChildren(option('', categories.length ? '常用标签' : '暂无常用标签'),
+        ...categories.map(([category]) => option(category, category)));
+      select.value = '';
+      select.disabled = categories.length === 0;
+    }
+
+    function selectCommonCategory() {
+      const select = ui.commonCategories;
+      const field = formElements().category;
+      if (!select?.value || !field) return;
+      field.value = select.value;
+      select.value = '';
+    }
+
     function populateModuleForm(module = null, context = {}) {
       const form = formElements();
       const isEditing = Boolean(module);
@@ -182,6 +212,7 @@
       if (ui.saveModule) ui.saveModule.textContent = isEditing ? '保存' : '添加';
       if (form.name) form.name.value = module?.name || '';
       if (form.category) form.category.value = module?.category || '';
+      populateCommonCategories(context.state?.modules);
       if (ui.iconURLPreview) ui.iconURLPreview.dataset.fallbackIconUrl = module && !module.customIconURL ? (module.iconURL || '') : '';
       if (form.iconURL) form.iconURL.value = module?.customIconURL || '';
       updateIconURLPreview();
@@ -353,6 +384,7 @@
       outputFoldersForStorage,
       refreshOutputFolders,
       populateModuleForm,
+      selectCommonCategory,
       updateBusyState,
       updateRefreshPolicy,
       collectModuleFields,

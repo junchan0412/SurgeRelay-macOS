@@ -3,6 +3,20 @@
     <channel>
         <title>Surge Relay</title>
         <item>
+            <title>3.8.1</title>
+            <pubDate>Sun, 27 Dec 2026 00:45:22 +0800</pubDate>
+            <link>https://github.com/junchan0412/SurgeRelay-macOS/releases/tag/v3.8.1</link>
+            <sparkle:version>125</sparkle:version>
+            <sparkle:shortVersionString>3.8.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# Surge Relay 3.8.1
+
+
+- macOS 与 Web 的添加和编辑模块表单新增「常用标签」。菜单按当前工作区内的使用次数排列已有标签，选择后可继续修改，也可直接输入新标签。
+]]></description>
+            <enclosure url="https://github.com/junchan0412/SurgeRelay-macOS/releases/download/v3.8.1/Surge-Relay-3.8.1.app.zip" length="12455288" type="application/zip" sparkle:edSignature="ZIkES84Roz94wZkVlJFk2pTP31kCAoaSDQyM7gWsXtL60xoLBm1fkkqyPHoNUZkSThXLfeTp1cS2ek308qHwBQ=="/>
+        </item>
+        <item>
             <title>3.8.0</title>
             <pubDate>Wed, 23 Dec 2026 02:35:33 +0800</pubDate>
             <link>https://github.com/junchan0412/SurgeRelay-macOS/releases/tag/v3.8.0</link>

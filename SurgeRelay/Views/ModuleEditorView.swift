@@ -185,6 +185,7 @@ struct ModuleEditorView: View {
             initialSource: draftRelationship.initialSource,
             relationshipHint: draftRelationship.hint,
             relationshipIsWarning: draftRelationship.isWarning,
+            commonCategories: ModuleDraft.commonCategories(from: model.modules.map(\.category)),
             folders: model.moduleOutputFolderOptions(
                 storageLocation: draft.storageTargets.contains(.local) ? .local : .gitHub,
                 preserving: draft.outputFolder,

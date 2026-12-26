@@ -43,6 +43,19 @@ struct ModuleDraft: Codable, Sendable {
         storageTargets = [defaultStorageLocation]
     }
 
+    static func commonCategories(from categories: [String]) -> [String] {
+        var counts: [String: Int] = [:]
+        for raw in categories {
+            let category = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !category.isEmpty { counts[category, default: 0] += 1 }
+        }
+        return counts.sorted { left, right in
+            if left.value != right.value { return left.value > right.value }
+            let order = left.key.localizedStandardCompare(right.key)
+            return order == .orderedSame ? left.key < right.key : order == .orderedAscending
+        }.map(\.key)
+    }
+
     init(module: RelayModule) {
         name = module.name
         sourceURL = module.sourceURL

@@ -3,6 +3,13 @@ import XCTest
 @testable import SurgeRelay
 
 final class ModuleDraftPlannerTests: XCTestCase {
+    func testCommonCategoriesIgnoreBlanksAndOrderByUsageThenLabel() {
+        XCTAssertEqual(ModuleDraft.commonCategories(from: ["", " \n\t"]), [])
+        XCTAssertEqual(ModuleDraft.commonCategories(from: [
+            "#10 工具", " #8 广告模块 ", "\n", "#2 工具", "#8 广告模块", "#8 广告模块\n"
+        ]), ["#8 广告模块", "#2 工具", "#10 工具"])
+    }
+
     func testSourceCanHaveIndependentClientOutputsAndStillRejectsSameClientDuplicate() throws {
         var draft = ModuleDraft()
         draft.name = "Example"

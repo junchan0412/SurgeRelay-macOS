@@ -35,6 +35,7 @@ const ui = {
   moduleDialogMessage: document.querySelector('#module-dialog-message'),
   moduleDialogBusy: document.querySelector('#module-dialog-busy'),
   moduleForm: document.querySelector('#module-form'),
+  commonCategories: document.querySelector('#common-categories'),
   iconURLPreview: document.querySelector('#icon-url-preview'),
   outputPathPreview: document.querySelector('#output-path-preview'),
   outputPathNote: document.querySelector('#output-path-note'),
@@ -281,6 +282,7 @@ ui.moduleDialog.addEventListener('click', async event => {
 });
 ui.moduleDialog.addEventListener('cancel', event => { event.preventDefault(); closeDialog(ui.moduleDialog); });
 ui.moduleForm.addEventListener('submit', saveModule);
+ui.commonCategories?.addEventListener('change', moduleEditor.selectCommonCategory);
 ui.confirmCancel.addEventListener('click', () => resolveConfirmation(false));
 ui.confirmAccept.addEventListener('click', () => resolveConfirmation(true));
 ui.confirmDialog.addEventListener('click', event => { if (event.target === ui.confirmDialog) resolveConfirmation(false); });

@@ -9,6 +9,7 @@ struct ModuleEditorBasicInfoSection: View {
     let initialSource: ModuleInitialSource
     let relationshipHint: String
     let relationshipIsWarning: Bool
+    let commonCategories: [String]
     let folders: [String]
     let onCreateFolder: () -> Void
 
@@ -39,7 +40,29 @@ struct ModuleEditorBasicInfoSection: View {
                     .foregroundStyle(relationshipIsWarning ? Design.Palette.warning : .secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            ModuleEditorTextFieldRow(title: "模块标签", icon: "tag", text: $category, prompt: "例如：广告过滤")
+            ModuleEditorControlRow("模块标签", icon: "tag") {
+                HStack(spacing: 8) {
+                    TextField("模块标签", text: $category, prompt: Text("例如：广告过滤"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityIdentifier("module-editor.category")
+                    Menu("常用标签") {
+                        ForEach(commonCategories, id: \.self) { option in
+                            Button { category = option } label: {
+                                if category == option {
+                                    Label(option, systemImage: "checkmark")
+                                } else {
+                                    Text(option)
+                                }
+                            }
+                        }
+                    }
+                    .disabled(commonCategories.isEmpty)
+                    .fixedSize()
+                    .help(commonCategories.isEmpty ? "当前工作区还没有模块标签，可手动输入。" : "选择当前工作区已使用的标签")
+                    .accessibilityIdentifier("module-editor.common-categories")
+                }
+            }
             ModuleEditorControlRow("存放文件夹", icon: "folder") {
                 ModuleEditorFolderPicker(
                     outputFolder: $outputFolder,

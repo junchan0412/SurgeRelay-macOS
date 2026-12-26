@@ -110,7 +110,7 @@
           <h3>基本信息与输出</h3>
           <div class="editor-group">
             <label class="form-row"><span>显示名称</span><input name="name" type="text" required placeholder="例如：YouTube 去广告"></label>
-            <label class="form-row"><span>模块标签</span><input name="category" type="text" placeholder="例如：广告过滤"></label>
+            <div class="form-row"><span><label for="module-category">模块标签</label></span><div class="category-control"><input id="module-category" name="category" type="text" placeholder="例如：广告过滤"><select id="common-categories" aria-label="常用标签" disabled><option value="">暂无常用标签</option></select></div></div>
             <label class="form-row"><span>模块存放</span><select name="storageLocation"><option value="gitHub">GitHub 模块</option><option value="local">本地模块</option><option value="both">本地与 GitHub</option></select></label>
             <label class="form-row"><span>输出客户端</span><select name="outputFormat"><option value="surge">Surge</option><option value="loon">Loon</option><option value="egern">Egern</option><option value="quantumultX">Quantumult X</option><option value="shadowrocket">Shadowrocket</option><option value="stash">Stash</option></select></label>
             <label class="form-row"><span>存放文件夹</span><select name="outputFolder"><option value="">根目录</option></select></label>

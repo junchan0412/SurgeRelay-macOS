@@ -456,6 +456,7 @@ dialog.is-closing::backdrop { animation: backdrop-out 140ms ease forwards; }
 .form-row:first-child { border-top: 0; }
 .form-row > span:first-child { font-weight: 500; font-size: 13px; }
 .form-row input:not([type="checkbox"]), .form-row select { width: 100%; min-width: 0; }
+.category-control { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 9rem); gap: 8px; }
 .field-with-note { min-width: 0; display: grid; gap: 4px; }
 .field-note { color: var(--secondary-label); font-size: 11px; line-height: 1.35; }
 .icon-url-control { min-width: 0; display: flex; align-items: center; gap: 8px; }
