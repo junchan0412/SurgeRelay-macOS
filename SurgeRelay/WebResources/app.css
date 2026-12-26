@@ -814,3 +814,8 @@ section.tool-panel > .tool-field-grid > :nth-child(5) { grid-column: 1 / -1; }
 #library .dialog-header { flex-shrink: 0; }
 .library-body { grid-template-columns: minmax(0, 1fr); padding-bottom: 20px; }
 .library-body details > select, .library-body details > input { display: block; width: 100%; }
+
+.detail-order { margin-bottom: 10px; color: var(--secondary-label); font-size: 12px; }
+.detail-order summary { cursor: pointer; width: fit-content; padding-block: 4px; }
+.detail-order label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 12px 6px 0; }
+.detail-order select { color: var(--label); background: var(--surface); border: 1px solid var(--separator); border-radius: 6px; padding: 6px; }

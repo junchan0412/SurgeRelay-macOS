@@ -565,6 +565,7 @@ async function handleDetailClick(event) {
       catch (error) { showToast(error.message, true); }
     }
     break;
+  case 'reset-detail-order': detailController.changeOrder('reset'); break;
   case 'tab-info': detailController.showTab('info'); break;
   case 'tab-preview': detailController.showTab('preview'); break;
   case 'copy-module': if (module) openEditor({ ...module, id: null, name: '', sourceURL: '', sourceFormat: 'automatic', outputFileName: '', customIconURL: '', iconURL: '' }, true); break;
@@ -597,6 +598,8 @@ async function acceptOverride(module) {
 }
 
 async function handleDetailChange(event) {
+  if (event.target.id === 'detail-field-order') return detailController.changeOrder('field', event.target.value);
+  if (event.target.id === 'detail-action-order') return detailController.changeOrder('action', event.target.value);
   const input = event.target.closest('[data-argument-key]');
   if (!input) return;
   const value = input.type === 'checkbox' ? String(input.checked) : input.value;
@@ -930,6 +933,19 @@ function showDuplicate() {
   box.hidden = !match;
   if (!match) return;
   box.querySelector('p').textContent = '来源或路径与“' + match.name + '”重复。同一来源可选择其他输出客户端，重名文件会自动编号。';
-  document.querySelector('#duplicate-view').onclick = async () => { const epoch = workspaceEpoch; await closeDialog(ui.moduleDialog); if (epoch === workspaceEpoch) selectItem(match.id); };
+  async function openExisting(edit) {
+    const epoch = workspaceEpoch;
+    const label = edit ? '编辑' : '查看';
+    if (editorDirty() && !await askConfirmation('放弃草稿并' + label + '已有模块？', match.name, '放弃并' + label)) return;
+    if (epoch !== workspaceEpoch || !ui.moduleDialog.open) return;
+    await closeDialog(ui.moduleDialog);
+    if (epoch !== workspaceEpoch) return;
+    const existing = state.modules.find(item => item.id === match.id);
+    if (!existing) return showToast('已有模块已移除。', true);
+    if (edit) openEditor(existing);
+    else selectItem(existing.id);
+  }
+  document.querySelector('#duplicate-view').onclick = () => openExisting(false);
+  document.querySelector('#duplicate-edit').onclick = () => openExisting(true);
   document.querySelector('#duplicate-continue').onclick = () => { box.hidden = true; ui.moduleForm.elements.outputFormat.focus(); };
 }

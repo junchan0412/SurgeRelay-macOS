@@ -37,13 +37,14 @@
   </div>`;
   }
 
-  function detailRow(icon, label, value, raw = false, copyValue = null) {
+  function detailRow(icon, label, value, raw = false, copyValue = null, field = null) {
     const renderedValue = raw ? value : escapeHTML(String(value ?? '—'));
     const copyButton = copyValue
       ? `<button class="button detail-copy" data-action="copy" data-value="${escapeAttribute(copyValue)}"><span class="symbol" data-symbol="copy"></span>拷贝</button>`
       : '';
     const valueClass = copyValue ? 'detail-value detail-value-with-action' : 'detail-value';
-    return `<div class="detail-row"><div class="detail-label"><span class="symbol" data-symbol="${escapeAttribute(icon)}"></span><span>${escapeHTML(label)}</span></div><div class="${valueClass}"><span class="detail-value-text">${renderedValue}</span>${copyButton}</div></div>`;
+    const key = field ? ' data-detail-field="' + escapeAttribute(field) + '"' : '';
+    return `<div class="detail-row"${key}><div class="detail-label"><span class="symbol" data-symbol="${escapeAttribute(icon)}"></span><span>${escapeHTML(label)}</span></div><div class="${valueClass}"><span class="detail-value-text">${renderedValue}</span>${copyButton}</div></div>`;
   }
 
   function copyableValueSection(title, value, buttonLabel = '拷贝地址') {
@@ -118,10 +119,10 @@
       ? `<a href="${escapeAttribute(value)}" target="_blank" rel="noreferrer">${escapeHTML(value)}</a>`
       : escapeHTML(value);
     const initialSourceRow = initialSourceAddress
-      ? detailRow('link', '订阅原始地址', addressMarkup(initialSourceAddress), true, initialSourceAddress)
+      ? detailRow('link', '订阅原始地址', addressMarkup(initialSourceAddress), true, initialSourceAddress, 'source')
       : '';
     const updateSourceRow = !initialSourceAddress
-      ? detailRow('link', '更新地址', addressMarkup(updateSourceAddress), true, updateSourceAddress)
+      ? detailRow('link', '更新地址', addressMarkup(updateSourceAddress), true, updateSourceAddress, 'source')
       : '';
     const registeredSourceRow = initialSourceAddress && configuredSourceAddress && configuredSourceAddress !== initialSourceAddress
       ? detailRow('link', '登记地址', addressMarkup(configuredSourceAddress), true, configuredSourceAddress)
@@ -133,12 +134,17 @@
     ${error}${localOutputError}${conflict}${syncConflict}
     <div id="arguments-section"></div>
     ${published}
-    <section class="form-section-view"><h3 class="section-heading">管理关系</h3><div class="group-box">
+    <section class="form-section-view"><h3 class="section-heading">管理关系</h3>
+    <details class="detail-order"><summary>调整详情顺序</summary>
+      <label>将信息移到首位<select id="detail-field-order"><option value="source">更新来源</option><option value="path">输出路径</option><option value="client">输出客户端</option><option value="updated">上次更新</option><option value="interval">刷新策略</option></select></label>
+      <label>将操作移到首位<select id="detail-action-order"><option value="version-history">版本历史</option><option value="publish-selected">发布此模块</option><option value="update-module">更新模块</option></select></label>
+      <button class="button" data-action="reset-detail-order">恢复默认顺序</button>
+    </details><div class="group-box">
       ${updateSourceRow || initialSourceRow}
-      ${detailRow('doc.on.doc', '输出路径', outputPath || '未开启独立发布', false, outputPath || null)}
-      ${detailRow('arrow.triangle.2.circlepath', '输出客户端', module.outputFormatTitle || 'Surge')}
-      ${detailRow('clock', '上次更新', formatDate(module.lastUpdatedAt, '从未更新'))}
-      ${detailRow('clock.arrow.circlepath', '刷新策略', logic.refreshIntervalTitle(module.refreshIntervalMinutes))}
+      ${detailRow('doc.on.doc', '输出路径', outputPath || '未开启独立发布', false, outputPath || null, 'path')}
+      ${detailRow('arrow.triangle.2.circlepath', '输出客户端', module.outputFormatTitle || 'Surge', false, null, 'client')}
+      ${detailRow('clock', '上次更新', formatDate(module.lastUpdatedAt, '从未更新'), false, null, 'updated')}
+      ${detailRow('clock.arrow.circlepath', '刷新策略', logic.refreshIntervalTitle(module.refreshIntervalMinutes), false, null, 'interval')}
       <details class="metadata-details"><summary>来源与同步校验详情<span class="symbol" data-symbol="chevron.right"></span></summary>
       ${detailRow('clock', '下次重试', formatDate(module.nextRetryAt, '未安排'))}
       ${detailRow('hourglass', '服务器冷却', logic.serverCooldownRemaining(module) > 0 ? `${formatDate(module.serverRetryAfter)} 前不可手动更新` : '无（或已结束）')}

@@ -8,6 +8,7 @@ struct ModuleEditorView: View {
     @State private var confirmsCancel = false
     @State private var continuedDuplicate: ModuleDraft?
     @State private var duplicateToView: UUID?
+    @State private var duplicateToEdit: RelayModule?
     @State private var draft: ModuleDraft
     @State private var localError: String?
     @State private var isSubmitting = false
@@ -67,6 +68,7 @@ struct ModuleEditorView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                             HStack {
                                 Button("查看已有模块") { duplicateToView = existing.id }
+                                Button("编辑已有模块") { duplicateToEdit = existing }
                                 Picker("输出客户端", selection: $draft.outputFormat) {
                                     ForEach(ModuleOutputFormat.allCases) { Text($0.title).tag($0) }
                                 }.fixedSize()
@@ -112,10 +114,13 @@ struct ModuleEditorView: View {
         .background(Design.Palette.canvas)
         .disabled(isSubmitting)
         .interactiveDismissDisabled(isSubmitting || draft != baseline)
+        .sheet(item: $duplicateToEdit) { existing in
+            ModuleEditorView(module: existing).environment(model)
+        }
         .alert("放弃草稿并查看已有模块？", isPresented: Binding(
             get: { duplicateToView != nil }, set: { if !$0 { duplicateToView = nil } }
         ), presenting: duplicateToView) { id in
-            Button("放弃并查看", role: .destructive) { model.leaveEditor = nil; dismiss(); model.requestSelection(id) }
+            Button("放弃并查看", role: .destructive) { dismiss(); model.requestSelection(id) }
             Button("继续编辑", role: .cancel) {}
         }
         .alert("保存模块配置更改？", isPresented: $confirmsCancel) {

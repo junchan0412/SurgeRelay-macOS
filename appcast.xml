@@ -3,6 +3,22 @@
     <channel>
         <title>Surge Relay</title>
         <item>
+            <title>3.8.3</title>
+            <pubDate>Sun, 27 Dec 2026 04:20:48 +0800</pubDate>
+            <link>https://github.com/junchan0412/SurgeRelay-macOS/releases/tag/v3.8.3</link>
+            <sparkle:version>127</sparkle:version>
+            <sparkle:shortVersionString>3.8.3</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# Surge Relay 3.8.3
+
+
+- macOS 和 Web 的模块详情支持调整常用信息和操作的顺序。选择一项即可移到首位，顺序会保存在当前设备或浏览器中，也可以一键恢复默认。
+- 添加模块遇到相同来源或输出路径时，可直接编辑已有模块。Web 端放弃未保存的草稿前会先询问。
+- 修复 Xcode 16.4 在 Swift 6 严格并发检查下编译阶段计时器失败的问题。
+]]></description>
+            <enclosure url="https://github.com/junchan0412/SurgeRelay-macOS/releases/download/v3.8.3/Surge-Relay-3.8.3.app.zip" length="13143478" type="application/zip" sparkle:edSignature="pJgcLUQaLj06BPdQUPYxJ9s2tg95i3KE5MHlU2ctqmvLepPJl6XdVBBrUglyZwDDj4sWstuTJRkrJ5h6qVFIDQ=="/>
+        </item>
+        <item>
             <title>3.8.2</title>
             <pubDate>Sun, 27 Dec 2026 03:42:18 +0800</pubDate>
             <link>https://github.com/junchan0412/SurgeRelay-macOS/releases/tag/v3.8.2</link>

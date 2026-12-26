@@ -69,7 +69,7 @@ final class StageMetricsRecorder: @unchecked Sendable {
         }
     }
 
-    func measure<Value>(
+    func measure<Value: Sendable>(
         _ stage: WorkStage, reason: String? = nil,
         bytes: (Value) -> (read: Int64?, written: Int64?) = { _ in (nil, nil) },
         isolation: isolated (any Actor)? = #isolation,

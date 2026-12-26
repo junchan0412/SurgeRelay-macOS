@@ -1,7 +1,40 @@
 import AppKit
 import SwiftUI
 
+enum DetailItem: String, Sendable {
+    case source, path, updated, update, edit, preview
+
+    static let fields: [Self] = [.source, .path, .updated]
+    static let actions: [Self] = [.update, .edit, .preview]
+
+    var title: String {
+        switch self {
+        case .source: "更新来源"
+        case .path: "输出路径"
+        case .updated: "上次更新"
+        case .update: "更新模块"
+        case .edit: "编辑配置"
+        case .preview: "查看内容"
+        }
+    }
+
+    static func ordered(_ defaults: [Self], by preference: String) -> [Self] {
+        var remaining = defaults
+        var result = [Self]()
+        for key in preference.split(separator: ",") {
+            if let index = remaining.firstIndex(where: { $0.rawValue == key }) {
+                result.append(remaining.remove(at: index))
+            }
+        }
+        return result + remaining
+    }
+}
+
 struct ModuleDetailSummaryHeader: View {
+    @AppStorage("ModuleDetail.fields") private var fieldOrder = ""
+    @AppStorage("ModuleDetail.actions") private var actionOrder = ""
+    private var fields: [DetailItem] { DetailItem.ordered(DetailItem.fields, by: fieldOrder) }
+    private var actions: [DetailItem] { DetailItem.ordered(DetailItem.actions, by: actionOrder) }
     @Environment(AppModel.self) private var model
     let module: RelayModule
     let localOutput: LocalModuleOutputSnapshot?
@@ -45,9 +78,9 @@ struct ModuleDetailSummaryHeader: View {
                 Spacer(minLength: 0)
             }
             HStack(spacing: 8) {
-                primaryActions
-                Button("查看内容", systemImage: "curlybraces", action: onOpenPreview)
-                    .buttonStyle(.bordered)
+                ForEach(actions, id: \.self) { action in
+                    actionButton(action)
+                }
                 Spacer(minLength: 0)
                 moreMenu
             }
@@ -61,19 +94,17 @@ struct ModuleDetailSummaryHeader: View {
             }
 
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
-                GridRow {
-                    Text("更新来源").foregroundStyle(.secondary)
-                    Text(module.updateSourceURL).lineLimit(1).truncationMode(.middle).help(module.updateSourceURL)
-                    Button("复制来源") { copyToPasteboard(module.updateSourceURL) }
-                }
-                GridRow {
-                    Text("输出路径").foregroundStyle(.secondary)
-                    Text(module.publishedRelativePath).lineLimit(1).truncationMode(.middle).help(module.publishedRelativePath)
-                    Button("复制路径") { copyToPasteboard(module.publishedRelativePath) }
-                }
-                GridRow {
-                    Text("上次更新").foregroundStyle(.secondary)
-                    Text(module.lastUpdatedAt?.formatted(date: .abbreviated, time: .standard) ?? "尚未更新")
+                ForEach(fields, id: \.self) { field in
+                    GridRow {
+                        Text(field.title).foregroundStyle(.secondary)
+                        if field == .updated {
+                            Text(module.lastUpdatedAt?.formatted(date: .abbreviated, time: .standard) ?? "尚未更新")
+                        } else {
+                            let value = field == .source ? module.updateSourceURL : module.publishedRelativePath
+                            Text(value).lineLimit(1).truncationMode(.middle).help(value)
+                            Button(field == .source ? "复制来源" : "复制路径") { copyToPasteboard(value) }
+                        }
+                    }
                 }
             }.font(.callout).textSelection(.enabled).buttonStyle(.borderless)
             DisclosureGroup {
@@ -100,18 +131,35 @@ struct ModuleDetailSummaryHeader: View {
     }
 
     @ViewBuilder
-    private var primaryActions: some View {
-        Button(module.state == .updating ? "正在更新…" : "更新模块", systemImage: "arrow.clockwise") {
-            model.startUpdate(moduleID: module.id)
+    private func actionButton(_ item: DetailItem) -> some View {
+        switch item {
+        case .update:
+            Button(module.state == .updating ? "正在更新…" : item.title, systemImage: "arrow.clockwise") {
+                model.startUpdate(moduleID: module.id)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!model.updateAdmission(for: module).isAccepted)
+            .help(model.updateAdmission(for: module).message)
+            .accessibilityIdentifier("module-detail.update")
+        case .edit:
+            Button(item.title, systemImage: "slider.horizontal.3", action: onEdit)
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("module-detail.edit")
+        case .preview:
+            Button(item.title, systemImage: "curlybraces", action: onOpenPreview)
+                .buttonStyle(.bordered)
+        default: EmptyView()
         }
-        .buttonStyle(.borderedProminent)
-        .disabled(!model.updateAdmission(for: module).isAccepted)
-        .help(model.updateAdmission(for: module).message)
-        .accessibilityIdentifier("module-detail.update")
+    }
 
-        Button("编辑配置", systemImage: "slider.horizontal.3", action: onEdit)
-            .buttonStyle(.bordered)
-            .accessibilityIdentifier("module-detail.edit")
+    private func priorityMenu(_ title: String, items: [DetailItem], order: Binding<String>) -> some View {
+        Menu(title) {
+            ForEach(items, id: \.self) { item in
+                Button(item.title) {
+                    order.wrappedValue = ([item] + items.filter { $0 != item }).map(\.rawValue).joined(separator: ",")
+                }.disabled(item == items.first)
+            }
+        }
     }
 
     private var moreMenu: some View {
@@ -151,6 +199,12 @@ struct ModuleDetailSummaryHeader: View {
 
             Divider()
 
+            Menu("调整详情顺序", systemImage: "arrow.up.arrow.down") {
+                priorityMenu("将信息移到首位", items: fields, order: $fieldOrder)
+                priorityMenu("将操作移到首位", items: actions, order: $actionOrder)
+                Divider()
+                Button("恢复默认顺序") { fieldOrder = ""; actionOrder = "" }
+            }
             Button("保存为模块模板…", systemImage: "square.on.square", action: onShowTemplateSave)
                 .disabled(model.isWorking)
         } label: {

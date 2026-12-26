@@ -24,6 +24,42 @@
     const moduleDetailMarkup = markup.moduleDetailMarkup || (() => '');
     const argumentsSectionMarkup = markup.argumentsSectionMarkup || (() => '');
 
+    const defaultOrder = {
+      field: ['source', 'path', 'client', 'updated', 'interval'],
+      action: ['version-history', 'publish-selected', 'update-module']
+    };
+    const preferenceKey = 'surgeRelay.detailOrder';
+    let order = { ...defaultOrder };
+    try {
+      const saved = JSON.parse(global.localStorage.getItem(preferenceKey));
+      for (const [group, keys] of Object.entries(defaultOrder)) {
+        if (Array.isArray(saved?.[group])) {
+          order[group] = [...new Set([...saved[group].filter(key => keys.includes(key)), ...keys])];
+        }
+      }
+    } catch { /* Browser storage is optional. */ }
+
+    function applyOrder(group) {
+      const selector = ui.detail.querySelector?.('#detail-' + group + '-order');
+      if (!selector) return;
+      selector.value = order[group][0];
+      const children = group === 'field' ? '[data-detail-field]' : '.module-heading-actions [data-action]';
+      const nodes = new Map([...ui.detail.querySelectorAll(children)].map(node => [node.dataset.detailField || node.dataset.action, node]));
+      for (const key of [...order[group]].reverse()) {
+        const node = nodes.get(key);
+        if (node) node.parentNode.prepend(node);
+      }
+    }
+
+    function changeOrder(group, key) {
+      if (group === 'reset') order = { ...defaultOrder };
+      else if (defaultOrder[group]?.includes(key)) order[group] = [key, ...order[group].filter(item => item !== key)];
+      else return;
+      try { global.localStorage.setItem(preferenceKey, JSON.stringify(order)); } catch { /* Keep the order for this tab. */ }
+      applyOrder('field');
+      applyOrder('action');
+    }
+
     let detailTab = 'info';
     let historyVersion = null;
     let historyEntries = [];
@@ -122,6 +158,8 @@
         previewController.loadPreview(`/api/modules/${module.id}/preview`, true);
         return;
       }
+      applyOrder('field');
+      applyOrder('action');
       loadArguments(module);
     }
 
@@ -137,7 +175,7 @@
         const current = state?.modules.find(item => item.id === module.id);
         if (!current) return;
         const heading = ui.detail.querySelector?.('.module-heading');
-        if (heading && markup.moduleHeaderMarkup) heading.outerHTML = markup.moduleHeaderMarkup(current, state.activity);
+        if (heading && markup.moduleHeaderMarkup) { heading.outerHTML = markup.moduleHeaderMarkup(current, state.activity); applyOrder('action'); }
         patchDetailValue('服务器冷却', logic.serverCooldownRemaining(current) > 0 ? `${formatDate(current.serverRetryAfter)} 前不可手动更新` : '无（或已结束）');
         scheduleCooldown(current);
       }, Math.min(remaining + 20, 2147483647));
@@ -178,7 +216,7 @@
       if (!module) return;
       scheduleCooldown(module);
       const heading = ui.detail.querySelector?.('.module-heading');
-      if (heading && markup.moduleHeaderMarkup) heading.outerHTML = markup.moduleHeaderMarkup(module, next.activity);
+      if (heading && markup.moduleHeaderMarkup) { heading.outerHTML = markup.moduleHeaderMarkup(module, next.activity); applyOrder('action'); }
       const previousModule = previous?.modules.find(item => item.id === selectedID);
       if (logic.metadataRowPresenceChanged(previousModule, module)) {
         renderDetail(false);
@@ -214,7 +252,7 @@
     }
 
     return {
-      resetWorkspace, historyRecordText,
+      resetWorkspace, historyRecordText, changeOrder,
       getTab,
       setTab,
       showTab,

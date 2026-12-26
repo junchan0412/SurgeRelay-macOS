@@ -2,6 +2,12 @@ import XCTest
 @testable import SurgeRelay
 
 final class AppSettingsTests: XCTestCase {
+    func testDetailOrderPreservesMissingItemsAndIgnoresInvalidPreferences() {
+        XCTAssertEqual(DetailItem.ordered(DetailItem.fields, by: ""), DetailItem.fields)
+        XCTAssertEqual(DetailItem.ordered(DetailItem.fields, by: "path,edit,path,unknown"), [.path, .source, .updated])
+        XCTAssertEqual(DetailItem.ordered(DetailItem.actions, by: "preview,edit,update"), [.preview, .edit, .update])
+    }
+
     func testNewSettingsEnableOnlySurgeLocalStorage() throws {
         for settings in [AppSettings(), try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))] {
             XCTAssertTrue(settings.publishToLocal)
