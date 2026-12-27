@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import ImageIO
 
 private struct ModuleIconCacheDirectoryKey: EnvironmentKey {
     static let defaultValue: URL? = nil
@@ -16,6 +17,7 @@ struct ModuleIconView: View {
     @Environment(\.moduleIconCacheDirectory) private var cacheDirectory
     let module: RelayModule
     var size: CGFloat = 28
+    @Environment(\.displayScale) private var displayScale
     @State private var cachedImage: NSImage?
     @State private var hasLoadedCachedImage = false
 
@@ -45,24 +47,35 @@ struct ModuleIconView: View {
         .frame(width: size, height: size)
         .accessibilityHidden(true)
         .task(id: cacheIdentity) {
-            let previousImage = cachedImage
+            let pixels = pixelSize
             hasLoadedCachedImage = false
             let url = ModuleIconStore.cachedURL(for: module.id, cacheDirectory: cacheDirectory)
-            let data = await Task.detached(priority: .utility) {
-                try? Data(contentsOf: url, options: .mappedIfSafe)
+            let icon = await Task.detached(priority: .utility) { () -> (CGImage?, Data?) in
+                guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return (nil, nil) }
+                if let image = Self.thumbnail(data, pixels: pixels) { return (image, nil) }
+                return (nil, data) // Let AppKit handle vector formats not decoded by ImageIO.
             }.value
             guard !Task.isCancelled else { return }
-            if let image = data.flatMap(NSImage.init(data:)) {
-                cachedImage = image
-            } else if previousImage == nil {
-                cachedImage = nil
-            }
+            cachedImage = icon.0.map { NSImage(cgImage: $0, size: .zero) } ?? icon.1.flatMap(NSImage.init(data:))
             hasLoadedCachedImage = true
         }
     }
 
+    private var pixelSize: Int { max(1, Int(ceil(size * displayScale))) }
+
+    nonisolated static func thumbnail(_ data: Data, pixels: Int) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: pixels
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
     private var cacheIdentity: String {
-        "\(cacheDirectory?.path ?? "")|\(module.id.uuidString)|\(module.iconURL ?? "")|\(module.lastUpdatedAt?.timeIntervalSinceReferenceDate ?? 0)"
+        "\(pixelSize)|\(cacheDirectory?.path ?? "")|\(module.id.uuidString)|\(module.iconURL ?? "")|\(module.lastUpdatedAt?.timeIntervalSinceReferenceDate ?? 0)"
     }
 
     private func moduleImage(_ image: Image) -> some View {

@@ -1,9 +1,10 @@
 # 性能与验收基线导航
 
-这里保留 2026-10-02～04 的测量摘要、范围限制和复现方法。数值只对应报告记录的源码、fixture、构建和运行环境；当前版本的验收状态以 [当前项目报告](../CURRENT_PROJECT_REPORT.md) 为准。
+这里保留各版本的测量摘要、范围限制和复现方法。数值只对应报告记录的源码、fixture、构建和运行环境；当前版本的验收状态以 [当前项目报告](../CURRENT_PROJECT_REPORT.md) 为准。
 
 | 摘要 | 测量范围 |
 | --- | --- |
+| [3.8.4 原生内存对照](NATIVE_MEMORY_3_8_4.md) | 启动空闲、正文搜索、预览和批量更新 |
 | [原生交互验收](NATIVE_UI_ACCEPTANCE.md) | 隔离 App 的实际窗口操作 |
 | [原生 100 模块列表](NATIVE_LIST_ACCEPTANCE.md) | 更新中滚动、筛选与展开；保留原验收范围 |
 | [原生编辑器组件矩阵](NATIVE_EDITOR_COMPONENT_MATRIX.md) | 100 KiB / 1 MiB / 5 MiB 组件操作与取消 |

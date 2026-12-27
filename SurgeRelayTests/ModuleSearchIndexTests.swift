@@ -2,6 +2,52 @@ import XCTest
 @testable import SurgeRelay
 
 final class ModuleSearchIndexTests: XCTestCase {
+    func testLargeSearchResultsAreQueryScopedAndInvalidatedOnEdit() {
+        let a = RelayModule(name: "A", sourceURL: "https://example.org/a", outputFileName: "A")
+        let b = RelayModule(name: "B", sourceURL: "https://example.org/b", outputFileName: "B")
+        let prefix = String(repeating: "界\n", count: 20_000)
+        let query = "unique-needle"
+        var state = ModuleSearchContentIndexState.empty
+        for (module, content) in [(a, prefix + "UNIQUE-NEEDLE"), (b, prefix)] {
+            let result = ModuleContentResult.evaluate(content, query: query, remainingBytes: ModuleSearchContentIndexState.byteLimit)
+            state.record(result, id: module.id, key: ModuleSearchIndex.contentCacheKey(for: module), query: query)
+        }
+        XCTAssertTrue(state.contentIndex.isEmpty)
+        XCTAssertEqual(state.cachedBytes, 0)
+        XCTAssertEqual(state.matchingIDs, [a.id])
+        let modules = [a, b]
+        let same = ModuleSearchIndex.contentLoadPlan(modules: modules, query: query, state: state)
+        XCTAssertTrue(same.modulesToLoad.isEmpty)
+        XCTAssertEqual(same.retainedState, state)
+        let filtered = ModuleSearchIndex.filterPlan(modules: modules, query: query, contentState: state, metadataState: .empty)
+        XCTAssertEqual(filtered.matches.map(\.id), [a.id])
+        let other = "another-needle"
+        XCTAssertTrue(ModuleSearchIndex.filterPlan(modules: modules, query: other, contentState: state, metadataState: .empty).matches.isEmpty)
+        XCTAssertEqual(ModuleSearchIndex.contentLoadPlan(modules: modules, query: other, state: state).modulesToLoad.count, 2)
+        var edited = a
+        edited.contentHash = "changed"
+        XCTAssertEqual(ModuleSearchIndex.contentLoadPlan(modules: [edited, b], query: query, state: state).modulesToLoad.map(\.id), [a.id])
+        XCTAssertTrue(ModuleSearchIndex.contentLoadPlan(modules: modules, query: "", state: state).isIdle)
+    }
+
+    func testSearchBudgetAndMatchesAcrossBlockAndLineBoundaries() {
+        var state = ModuleSearchContentIndexState.empty
+        for _ in 0..<64 {
+            let result = ModuleContentResult.evaluate(String(repeating: "a", count: 8192), query: "a",
+                                                      remainingBytes: ModuleSearchContentIndexState.byteLimit - state.cachedBytes)
+            state.record(result, id: UUID(), key: "v1", query: "a")
+        }
+        XCTAssertEqual(state.cachedBytes, ModuleSearchContentIndexState.byteLimit)
+        XCTAssertEqual(state.contentIndex.count, 32)
+        XCTAssertEqual(state.matchingIDs.count, 32)
+        let body = String(repeating: "x", count: 65533) + "NEEDLE\n下一行"
+        for query in ["needle", "needle\n下一行", "下一行"] {
+            guard case .match(true) = ModuleContentResult.evaluate(body, query: query, remainingBytes: 0) else {
+                return XCTFail("Missing search match for \(query)")
+            }
+        }
+    }
+
     func testClientChangeInvalidatesSearchMetadataWithTheSameFileExtension() {
         let original = RelayModule(name: "Shared", sourceURL: "https://example.org/Shared.plugin", outputFileName: "Shared")
         var changed = original

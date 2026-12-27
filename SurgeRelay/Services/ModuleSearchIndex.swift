@@ -1,10 +1,59 @@
 import Foundation
 
 struct ModuleSearchContentIndexState: Equatable, Sendable {
-    var contentIndex: [UUID: String] = [:]
-    var contentIndexCacheKeys: [UUID: String] = [:]
+    private(set) var contentIndex: [UUID: String] = [:]
+    private(set) var contentIndexCacheKeys: [UUID: String] = [:]
+
+    // Small previews can serve successive queries. Larger ones retain only
+    // their result for the active query, including misses.
+    static let byteLimit = 256 * 1024
+    private(set) var cachedBytes = 0
+    private(set) var resultQuery: String?
+    private(set) var matchingIDs = Set<UUID>()
+
+    init(contentIndex: [UUID: String] = [:], contentIndexCacheKeys: [UUID: String] = [:]) {
+        self.contentIndex = contentIndex
+        self.contentIndexCacheKeys = contentIndexCacheKeys
+        cachedBytes = contentIndex.values.reduce(0) { $0 + $1.utf8.count }
+    }
+
+    mutating func record(_ result: ModuleContentResult, id: UUID, key: String, query: String) {
+        contentIndexCacheKeys[id] = key
+        switch result {
+        case .text(let text):
+            contentIndex[id] = text
+            cachedBytes += text.utf8.count
+        case .match(let matched):
+            resultQuery = query
+            if matched { matchingIDs.insert(id) }
+        }
+    }
 
     static let empty = ModuleSearchContentIndexState()
+}
+
+enum ModuleContentResult: Sendable {
+    case text(String)
+    case match(Bool)
+
+    static func evaluate(_ content: String, query: String, remainingBytes: Int) -> Self {
+        // Bound temporary case-folding buffers at line boundaries. A query
+        // containing a newline still needs to match across those boundaries.
+        if content.utf8.count > 64 * 1024, !query.utf8.contains(10) {
+            var rest = content[...]
+            while rest.utf8.count > 64 * 1024 {
+                let start = rest.utf8.index(rest.startIndex, offsetBy: 64 * 1024)
+                guard let lf = rest.utf8[start...].firstIndex(of: 10) else { break }
+                let end = rest.utf8.index(after: lf)
+                if rest[..<end].lowercased().contains(query) { return .match(true) }
+                rest = rest[end...]
+            }
+            return .match(rest.lowercased().contains(query))
+        }
+        let text = content.lowercased()
+        if text.utf8.count <= min(8192, remainingBytes) { return .text(text) }
+        return .match(text.contains(query))
+    }
 }
 
 struct ModuleSearchMetadataIndexState: Equatable, Sendable {
@@ -193,11 +242,9 @@ enum ModuleSearchIndex {
                 matches.append(module)
                 continue
             }
-            if let content = cachedContent(
-                for: module,
-                contentIndex: contentState.contentIndex,
-                contentIndexCacheKeys: contentState.contentIndexCacheKeys
-            ), content.contains(query) {
+            guard contentState.contentIndexCacheKeys[module.id] == contentCacheKey(for: module) else { continue }
+            if contentState.contentIndex[module.id]?.contains(query) == true ||
+                (contentState.resultQuery == query && contentState.matchingIDs.contains(module.id)) {
                 matches.append(module)
             }
         }
@@ -218,16 +265,17 @@ enum ModuleSearchIndex {
         var modulesToLoad: [RelayModule] = []
         for module in modules {
             let cacheKey = contentCacheKey(for: module)
-            let cachedContent = cachedContent(
-                for: module,
-                contentIndex: state.contentIndex,
-                contentIndexCacheKeys: state.contentIndexCacheKeys
-            )
-            if let cachedContent {
-                retainedState.contentIndex[module.id] = cachedContent
-                retainedState.contentIndexCacheKeys[module.id] = cacheKey
+            if state.contentIndexCacheKeys[module.id] == cacheKey {
+                if let text = state.contentIndex[module.id] {
+                    retainedState.record(.text(text), id: module.id, key: cacheKey, query: query)
+                    continue
+                }
+                if state.resultQuery == query {
+                    retainedState.record(.match(state.matchingIDs.contains(module.id)), id: module.id, key: cacheKey, query: query)
+                    continue
+                }
             }
-            if shouldLoadContent(for: module, query: query, cachedContent: cachedContent) {
+            if shouldLoadContent(for: module, query: query, cachedContent: nil) {
                 modulesToLoad.append(module)
             }
         }

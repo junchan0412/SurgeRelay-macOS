@@ -32,7 +32,7 @@ enum ModuleLintPlanner {
             var hasUnsectionedContent = false
             var seenLines: [String: Int] = [:]
             var seenKeys: [String: Int] = [:]
-            for (index, raw) in text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n").enumerated() {
+            for (index, raw) in ModuleLines(ModuleLines.normalized(text)).enumerated() {
                 let number = index + 1
                 let line = raw.trimmingCharacters(in: .whitespaces)
                 func issue(_ severity: ModuleLintSeverity, _ code: String, _ message: String, relatedLine: Int? = nil) {

@@ -3,6 +3,22 @@
     <channel>
         <title>Surge Relay</title>
         <item>
+            <title>3.8.4</title>
+            <pubDate>Mon, 28 Dec 2026 03:23:50 +0800</pubDate>
+            <link>https://github.com/junchan0412/SurgeRelay-macOS/releases/tag/v3.8.4</link>
+            <sparkle:version>128</sparkle:version>
+            <sparkle:shortVersionString>3.8.4</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# Surge Relay 3.8.4
+
+
+- 降低 macOS 端搜索、预览和批量更新大模块时的内存占用。大文件按行处理，已清洗的规则可直接复用。
+- 模块搜索仍会检查完整正文。小文件共用最多 256 KiB 的正文缓存，大文件只保留当前关键词的匹配结果。
+- 启动时减少模块列表副本，按需初始化网络服务。侧栏缓存图标按显示尺寸解码，减少大图常驻内存。
+]]></description>
+            <enclosure url="https://github.com/junchan0412/SurgeRelay-macOS/releases/download/v3.8.4/Surge-Relay-3.8.4.app.zip" length="13179486" type="application/zip" sparkle:edSignature="FXiG405RfQXo7uc/1NaOriZBRKZuL5Up7N/GD5yBN5+3iZgXTEn7XvbrlKbEz307QIVYuaJJe634sbzZtfkiDw=="/>
+        </item>
+        <item>
             <title>3.8.3</title>
             <pubDate>Sun, 27 Dec 2026 04:20:48 +0800</pubDate>
             <link>https://github.com/junchan0412/SurgeRelay-macOS/releases/tag/v3.8.3</link>

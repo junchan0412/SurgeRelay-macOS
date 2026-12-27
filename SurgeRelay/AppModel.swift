@@ -109,15 +109,17 @@ final class AppModel {
     @ObservationIgnored var persistenceFeedbackTask: Task<Void, Never>?
     @ObservationIgnored var configurationMigrationTask: Task<Void, Never>?
 
-    @ObservationIgnored let scriptHubClient: ScriptHubClient
-    @ObservationIgnored let conversionToolService: ConversionToolService
+    @ObservationIgnored private lazy var session = URLSession(configuration: .ephemeral)
+    @ObservationIgnored private(set) lazy var scriptHubClient = ScriptHubClient(engineStore: engineStore, session: session)
+    @ObservationIgnored private(set) lazy var conversionToolService = ConversionToolService(engineStore: engineStore, session: session)
     @ObservationIgnored var conversionToolTask: Task<ConversionToolResult, Error>?
-    @ObservationIgnored let sourceRevisionService: SourceRevisionService
-    @ObservationIgnored let upstreamService: ScriptHubUpstreamService
+    @ObservationIgnored private(set) lazy var sourceRevisionService = SourceRevisionService(session: session)
+    @ObservationIgnored private(set) lazy var upstreamService = ScriptHubUpstreamService(session: session)
     @ObservationIgnored let engineStore: EngineStore
-    @ObservationIgnored let githubClient: GitHubClient
+    @ObservationIgnored private let injectedGitHubClient: GitHubClient?
+    @ObservationIgnored private(set) lazy var githubClient = injectedGitHubClient ?? GitHubClient(session: session)
     @ObservationIgnored let fileStore: ModuleFileStore
-    @ObservationIgnored let iconStore: ModuleIconStore
+    @ObservationIgnored private(set) lazy var iconStore = ModuleIconStore(cacheDirectory: cacheDirectoryURL, session: session)
     @ObservationIgnored let processingWorker = ModuleProcessingWorker()
     @ObservationIgnored let webServer = WebManagementServer()
     @ObservationIgnored let networkPathMonitor = NetworkPathMonitor()
@@ -171,17 +173,10 @@ final class AppModel {
         isLegacyWorkspace = contextValue.id == WorkspaceContext.legacyID
         configurationStorageDirectory = contextValue.configurationDirectory
         configurationWriter = ConfigurationPersistenceWriter(directory: contextValue.configurationDirectory)
-        let session = URLSession(configuration: .ephemeral)
-        self.githubClient = githubClient ?? GitHubClient(session: session)
-        let engine = EngineStore(cacheDirectory: contextValue.cacheDirectory)
-        engineStore = engine
-        scriptHubClient = ScriptHubClient(engineStore: engine, session: session)
-        conversionToolService = ConversionToolService(engineStore: engine, session: session)
-        sourceRevisionService = SourceRevisionService(session: session)
-        upstreamService = ScriptHubUpstreamService(session: session)
+        injectedGitHubClient = githubClient
+        engineStore = EngineStore(cacheDirectory: contextValue.cacheDirectory)
         self.fileStore = fileStore ?? ModuleFileStore(cacheDirectory: contextValue.cacheDirectory, configurationDirectory: contextValue.configurationDirectory,
                                                     allowsLegacyFallback: contextValue.allowsLegacyFallback)
-        iconStore = ModuleIconStore(cacheDirectory: contextValue.cacheDirectory, session: session)
         var loadedSettings = PersistenceStore.loadSettings(in: contextValue.configurationDirectory, allowLegacyFallback: contextValue.allowsLegacyFallback)
         if AppRuntimeOptions.isUIQAMode, context == nil || (contextValue.id == WorkspaceContext.legacyID && contextValue.configurationDirectory == PersistenceStore.configurationDirectoryURL) {
             let uiQAModuleDirectory = AppRuntimeOptions.uiQADirectory.appending(path: "Modules", directoryHint: .isDirectory)
@@ -196,18 +191,18 @@ final class AppModel {
         loadedSettings.customModuleOutputFolders = ModuleOutputFolder.options(
             from: loadedSettings.customModuleOutputFolders
         ).filter { !$0.isEmpty }
-        let loadedModules = ModuleNamingPlanner.normalizedModuleNaming(
-            PersistenceStore.loadModules(in: contextValue.configurationDirectory, allowLegacyFallback: contextValue.allowsLegacyFallback).map { module in
-                var module = module
-                module.state = ModuleUpdatePipeline.restoredState(for: module)
-                return module
-            },
-
-            localModuleDirectory: loadedSettings.localModuleDirectory,
-            localModuleDirectories: Dictionary(uniqueKeysWithValues: ModuleOutputFormat.allCases.map {
-                ($0, loadedSettings.localModuleDirectory(for: $0))
-            })
-        )
+        var loadedModules = autoreleasepool {
+            ModuleNamingPlanner.normalizedModuleNaming(
+                PersistenceStore.loadModules(in: contextValue.configurationDirectory, allowLegacyFallback: contextValue.allowsLegacyFallback),
+                localModuleDirectory: loadedSettings.localModuleDirectory,
+                localModuleDirectories: Dictionary(uniqueKeysWithValues: ModuleOutputFormat.allCases.map {
+                    ($0, loadedSettings.localModuleDirectory(for: $0))
+                })
+            )
+        }
+        for index in loadedModules.indices where loadedModules[index].state == .updating {
+            loadedModules[index].state = ModuleUpdatePipeline.restoredState(for: loadedModules[index])
+        }
         loadedSettings.separateLegacyLocalPublishedFiles(modules: loadedModules)
         let legacyGitHubToken = loadedSettings.githubToken.trimmingCharacters(in: .whitespacesAndNewlines)
         modules = loadedModules
@@ -222,7 +217,9 @@ final class AppModel {
         moduleTemplates = PersistenceStore.loadModuleTemplates(in: contextValue.configurationDirectory)
         pendingModuleSaves = PersistenceStore.loadPendingModuleSaves(in: contextValue.configurationDirectory)
         selectedPublishAttempt = PersistenceStore.loadSelectedPublishAttempt(in: contextValue.configurationDirectory)
-        let drafts = PersistenceStore.loadPreviewDrafts(in: contextValue.configurationDirectory).filter { id, _ in loadedModules.contains { $0.id == id } }
+        let savedDrafts = PersistenceStore.loadPreviewDrafts(in: contextValue.configurationDirectory)
+        let moduleIDs = savedDrafts.isEmpty ? Set<UUID>() : Set(loadedModules.map(\.id))
+        let drafts = savedDrafts.filter { moduleIDs.contains($0.key) }
         modulePreviewDrafts = drafts
         restoredPreviewDraftIDs = Set(drafts.keys)
         githubToken = legacyGitHubToken
@@ -373,7 +370,7 @@ final class AppModel {
                     category: category,
                     desc: desc,
                     iconURL: iconURL,
-                    to: content
+                    to: content, alreadySanitized: true
                 )
             }
         )

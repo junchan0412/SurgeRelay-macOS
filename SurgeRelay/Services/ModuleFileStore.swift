@@ -190,8 +190,8 @@ actor ModuleFileStore {
 
     private func makeVersionContent(id: UUID, content: String, converted: String?, hasOverride: Bool, assets: [GeneratedAsset], reason: ModuleVersionReason,
                                     outputFormat: ModuleOutputFormat? = nil) throws -> ModuleVersionContent {
-        let contentHash = Data(content.utf8).sha256String
-        let convertedHash = converted.map { Data($0.utf8).sha256String }
+        let contentHash = content.utf8SHA256
+        let convertedHash = converted.map { $0.utf8SHA256 }
         let sorted = assets.sorted { $0.relativePath < $1.relativePath }
         let manifest = sorted.map { ModuleVersionAsset(path: $0.relativePath, contentHash: $0.data.sha256String, byteCount: $0.data.count) }
         let encoder = JSONEncoder()
@@ -332,8 +332,8 @@ actor ModuleFileStore {
         let overrideURL = componentOverrideURL(for: id)
         let legacyOverride = cacheDirectory.appending(path: "Overrides/\(id.uuidString).cache")
         let effectiveOverride = manager.fileExists(atPath: overrideURL.path) ? overrideURL : legacyOverride
-        let converted = manager.fileExists(atPath: convertedURL.path) ? try Data(contentsOf: convertedURL) : nil
-        let override = manager.fileExists(atPath: effectiveOverride.path) ? try Data(contentsOf: effectiveOverride) : nil
+        let converted = manager.fileExists(atPath: convertedURL.path) ? try Data(contentsOf: convertedURL, options: .mappedIfSafe) : nil
+        let override = manager.fileExists(atPath: effectiveOverride.path) ? try Data(contentsOf: effectiveOverride, options: .mappedIfSafe) : nil
         let assets = try assetFiles(id: id).map { GeneratedAsset(relativePath: $0.name, data: $0.data) }
         return RawRestoreState(converted: converted, override: override, assets: assets, outputFormat: try snapshotOutputFormat(id: id))
     }
@@ -359,12 +359,12 @@ actor ModuleFileStore {
                 fingerprint: assets.isEmpty ? ModuleVersionRecord.missingFingerprint : "raw:" + (try rawRestoreFingerprint(state)),
                 assets: assets, problem: assets.isEmpty ? nil : "当前正文缺失，但仍有脚本资源；恢复前会保留原始文件。")
         }
-        guard let text = String(data: effective, encoding: .utf8),
-              state.converted == nil || String(data: state.converted!, encoding: .utf8) != nil else {
+        let converted = state.converted.flatMap { String(data: $0, encoding: .utf8) }
+        let effectiveText = state.override == nil ? converted : String(data: effective, encoding: .utf8)
+        guard let text = effectiveText, state.converted == nil || converted != nil else {
             return ModuleVersionCurrentState(content: nil, fingerprint: "raw:" + (try rawRestoreFingerprint(state)), assets: assets,
                 problem: "当前正文损坏，无法按 UTF-8 读取；历史仍可恢复，损坏原始文件将单独保留。")
         }
-        let converted = state.converted.flatMap { String(data: $0, encoding: .utf8) }
         let content = try makeVersionContent(id: id, content: text, converted: converted,
                                              hasOverride: state.override != nil, assets: state.assets, reason: reason,
                                              outputFormat: state.outputFormat ?? outputFormat ?? .surge)
@@ -1324,7 +1324,7 @@ actor ModuleFileStore {
     }
 
     private func decodeText(at url: URL) throws -> String {
-        let data = try Data(contentsOf: url)
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
         guard let content = String(data: data, encoding: .utf8) else {
             throw RelayError.invalidOutput("模块缓存不是有效的 UTF-8 文本。")
         }

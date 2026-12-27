@@ -1,7 +1,59 @@
+import AppKit
 import XCTest
 @testable import SurgeRelay
 
 final class ModuleMetadataParserTests: XCTestCase {
+    func testCachedIconDecodesAtDisplaySize() throws {
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1024, pixelsHigh: 512,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 0, bitsPerPixel: 0))
+        let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+        let small = try XCTUnwrap(ModuleIconView.thumbnail(data, pixels: 56))
+        XCTAssertEqual(small.width, 56)
+        XCTAssertEqual(small.height, 28)
+        XCTAssertNil(ModuleIconView.thumbnail(Data(), pixels: 56))
+    }
+
+    func testLargeModulesKeepLateSubscriptionsAndArgumentOverrides() throws {
+        let rules = String(repeating: "DOMAIN,example.org,DIRECT\n", count: 4000)
+        let tail = rules + "###\n"
+        let input = "#!name=Demo\n\n[Rule]\n" + rules + "#sUbScRiBeD old\n" + tail
+        let module = RelayModule(name: "Demo", sourceURL: "https://example.org/Demo.sgmodule", outputFileName: "Demo")
+        let sub = try XCTUnwrap(ModuleMetadataParser.scriptHubSubscription(for: module))
+        let output = ModuleMetadataParser.applyingScriptHubSubscription(sub, to: input)
+        XCTAssertEqual(output, "#!name=Demo\n\n[Rule]\n" + rules + "#SUBSCRIBED " + sub.subscriptionURL + "\n" + tail)
+        XCTAssertEqual(ModuleMetadataParser.scriptHubSubscription(in: output)?.originalURL, module.sourceURL)
+        XCTAssertEqual(SurgeModuleSanitizer.sanitize(output), output)
+        let edited = ModuleArgumentProcessor.configurableContent(rules + "#!arguments=x:A\n" + tail, overrides: ["x": "B"])
+        XCTAssertEqual(edited, rules + "#!arguments=x:\"B\"\n" + tail)
+        XCTAssertEqual(SurgeModuleSanitizer.sanitize(rules + "[Body Rewrite]\nhttp-response-jq ^x ''\n"), rules + "\n[Body Rewrite]\n")
+    }
+
+    func testLargeHeaderRewritePreservesBodyAndLateMarkers() throws {
+        let rules = String(repeating: "DOMAIN,例子.invalid,DIRECT\n", count: 6000)
+        let input = "#!name=old\r\n#!desc=原始\r\n\r\n[Rule]\r\n" + rules
+        let result = ModuleMetadataParser.applyingModuleMetadata(name: "新", category: "工具", to: input)
+        XCTAssertEqual(result, "#!name=新\n#!desc=原始\n#!category=工具\n\n[Rule]\n" + rules)
+        let late = rules + "#!name=old\n#!arguments=mode:PROXY\n" + rules
+        XCTAssertEqual(ModuleMetadataParser.applyingModuleMetadata(name: "新", category: "", to: late),
+                       rules + "#!name=新\n#!arguments=mode:PROXY\n" + rules)
+        XCTAssertEqual(ModuleArgumentProcessor.materialize(late + "FINAL,%mode%", overrides: [:]),
+                       rules + "#!name=old\n" + rules + "FINAL,PROXY\n")
+        XCTAssertEqual(ModuleMetadataParser.applyingModuleMetadata(name: "新", category: "", to: rules), "#!name=新\n" + rules)
+    }
+
+    func testLineProcessingKeepsWhitespaceAndFirstScriptInsertion() {
+        let source = "\r\n#!arguments=x:A\r\n\r\n  \r\n[Rule]\r\n \r\n\r\nFINAL,%x%\r\n  \r\n"
+        XCTAssertEqual(ModuleArgumentProcessor.materialize(source, overrides: [:]), "[Rule]\n \nFINAL,A\n")
+        XCTAssertEqual(ModuleArgumentProcessor.materialize(source, overrides: [:], preservingWhitespace: true),
+                       "\n\n  \n[Rule]\n \n\nFINAL,A\n  \n")
+        let map = "[Map Local]\rx url script-response-body https://example.org/demo.js\r"
+        let script = "demo_2 = type=http-response, pattern=x, requires-body=1, script-path=https://example.org/demo.js"
+        let cleaned = SurgeModuleSanitizer.sanitize("[Script]\rDemo = first\r" + map + "[Script]\rlast = second\r")
+        XCTAssertEqual(cleaned, "[Script]\nDemo = first\n\n" + script + "\n\n[Map Local]\n\n[Script]\nlast = second\n")
+        XCTAssertEqual(SurgeModuleSanitizer.sanitize(cleaned), cleaned)
+    }
+
     func testUnclassifiedAutomaticSourceKeepsAutomaticSubscriptionType() throws {
         var module = RelayModule(name: "Automatic", sourceURL: "https://example.org/source", outputFormat: .quantumultX, outputFileName: "Automatic")
         XCTAssertEqual(module.sourceFormatDisplayTitle, "自动识别")

@@ -24,14 +24,15 @@ actor ModuleProcessingWorker {
         desc: String = "",
         iconURL: String? = nil,
         to content: String,
-        outputFormat: ModuleOutputFormat = .surge
+        outputFormat: ModuleOutputFormat = .surge,
+        alreadySanitized: Bool = false
     ) -> String {
         return ModuleMetadataParser.applyingModuleMetadata(
             name: name,
             category: category,
             desc: desc,
             iconURL: iconURL,
-            to: outputFormat.usesSurgeSyntax ? SurgeModuleSanitizer.sanitize(content) : content,
+            to: outputFormat.usesSurgeSyntax && !alreadySanitized ? SurgeModuleSanitizer.sanitize(content) : content,
             outputFormat: outputFormat
         )
     }
@@ -42,7 +43,8 @@ actor ModuleProcessingWorker {
 
     func contentFingerprint(of content: String, assets: [GeneratedAsset]) -> String {
         var hash = SHA256()
-        hash.update(data: Data(content.utf8))
+        var text = content
+        text.withUTF8 { hash.update(bufferPointer: UnsafeRawBufferPointer($0)) }
         for asset in assets.sorted(by: { $0.relativePath < $1.relativePath }) {
             hash.update(data: Data([0]))
             hash.update(data: Data(asset.relativePath.utf8))

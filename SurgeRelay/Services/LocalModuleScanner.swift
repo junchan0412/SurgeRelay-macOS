@@ -108,9 +108,7 @@ enum LocalModuleMetadataReader {
         guard module.hasLocalStorageTarget,
               let relativePath = module.localStorageRelativePath,
               let fileURL = fileURL(relativePath: relativePath, rootDirectoryPath: rootDirectoryPath),
-              let data = try? Data(contentsOf: fileURL),
-              !data.isEmpty,
-              data.count <= 20 * 1024 * 1024,
+              let data = try? SourceRevisionService.readLocalSource(fileURL),
               let content = String(data: data, encoding: .utf8) else {
             return nil
         }

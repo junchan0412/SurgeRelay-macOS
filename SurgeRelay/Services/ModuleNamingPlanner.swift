@@ -82,7 +82,15 @@ enum ModuleNamingPlanner {
         preservesExistingFileName: Bool = false,
         outputFormat: ModuleOutputFormat = .surge
     ) -> String {
-        let unavailable = Set(unavailable.map(LocalSourcePathResolver.pathIdentity))
+        uniqueOutputFileName(preferredFileName: preferredFileName, folder: folder,
+                             normalizedPaths: Set(unavailable.map(LocalSourcePathResolver.pathIdentity)),
+                             preservesExistingFileName: preservesExistingFileName, outputFormat: outputFormat)
+    }
+
+    private static func uniqueOutputFileName(
+        preferredFileName: String, folder: String, normalizedPaths unavailable: Set<String>,
+        preservesExistingFileName: Bool, outputFormat: ModuleOutputFormat
+    ) -> String {
         let normalized = FilenameSanitizer.outputFileName(from: preferredFileName, format: outputFormat,
             preservesExistingFileName: preservesExistingFileName)
         var relativePath = ModuleOutputFolder.relativePath(
@@ -120,45 +128,35 @@ enum ModuleNamingPlanner {
         localModuleDirectory: String,
         localModuleDirectories: [ModuleOutputFormat: String] = [:]
     ) -> [RelayModule] {
-        let normalizedModules = modules.map { value in
-            var module = value
+        var normalizedModules = modules
+        var used = Set<String>()
+        for index in normalizedModules.indices where normalizedModules[index].hasLocalStorageTarget {
+            var module = normalizedModules[index]
             let localRoot = localModuleDirectories[module.outputFormat] ?? localModuleDirectory
             module.outputFolder = ModuleOutputFolder.normalized(module.outputFolder)
-            if module.hasLocalStorageTarget {
-                let hadLocalPath = module.localStorageRelativePath != nil
-                if module.localStorageRelativePath == nil {
-                    module.localStorageRelativePath = LocalSourcePathResolver.relativePath(
-                        forSourceURL: module.sourceURL,
-                        rootDirectoryPath: localRoot
-                    ) ?? module.publishedRelativePath
-                }
-                module.preservesOutputFileName = true
-                let currentOutputPath = module.publishedRelativePath
-                let localSourcePath = LocalSourcePathResolver.relativePath(
-                    forSourceURL: module.sourceURL,
-                    rootDirectoryPath: localRoot
-                )
-                let localPath = module.localStorageRelativePath
-                let shouldRestorePhysicalPath = localPath.map {
-                    !hadLocalPath || localSourcePath == nil ||
-                        LocalSourcePathResolver.pathIdentity(currentOutputPath) == LocalSourcePathResolver.pathIdentity($0)
-                } ?? false
-                if shouldRestorePhysicalPath,
-                   let components = localPath?.split(separator: "/"),
-                   let fileName = components.last {
+            let localSourcePath = LocalSourcePathResolver.relativePath(
+                forSourceURL: module.sourceURL, rootDirectoryPath: localRoot
+            )
+            let hadLocalPath = module.localStorageRelativePath != nil
+            let localPath = module.localStorageRelativePath ?? localSourcePath ?? module.publishedRelativePath
+            module.localStorageRelativePath = localPath
+            module.preservesOutputFileName = true
+            let localIdentity = LocalSourcePathResolver.pathIdentity(localPath)
+            if !hadLocalPath || localSourcePath == nil || LocalSourcePathResolver.pathIdentity(module.publishedRelativePath) == localIdentity {
+                let components = localPath.split(separator: "/")
+                if let fileName = components.last {
                     module.outputFileName = FilenameSanitizer.outputFileName(from: String(fileName), format: module.outputFormat,
                         preservesExistingFileName: true)
                     module.outputFolder = components.dropLast().joined(separator: "/")
                 }
             }
-            return module
+            used.insert(LocalSourcePathResolver.pathIdentity(module.publishedRelativePath))
+            used.insert(localIdentity)
+            normalizedModules[index] = module
         }
-        var used = Set(normalizedModules.filter(\.hasLocalStorageTarget).flatMap {
-            [$0.publishedRelativePath] + [$0.localStorageRelativePath].compactMap { $0 }
-        }.map(LocalSourcePathResolver.pathIdentity))
-        return normalizedModules.map { value in
-            var module = value
-            guard !module.hasLocalStorageTarget else { return module }
+        for index in normalizedModules.indices where !normalizedModules[index].hasLocalStorageTarget {
+            var module = normalizedModules[index]
+            module.outputFolder = ModuleOutputFolder.normalized(module.outputFolder)
             let preservesExistingFileName = module.preservesOutputFileName ||
                 URL(string: module.sourceURL)?.isFileURL == true
             let preferredValue = module.outputFileName.isEmpty ? module.name : module.outputFileName
@@ -167,13 +165,14 @@ enum ModuleNamingPlanner {
             let candidate = uniqueOutputFileName(
                 preferredFileName: preferred,
                 folder: module.outputFolder,
-                unavailable: used,
+                normalizedPaths: used,
                 preservesExistingFileName: preservesExistingFileName,
                 outputFormat: module.outputFormat
             )
             module.outputFileName = candidate
             used.insert(LocalSourcePathResolver.pathIdentity(module.publishedRelativePath))
-            return module
+            normalizedModules[index] = module
         }
+        return normalizedModules
     }
 }

@@ -33,7 +33,7 @@ enum ModuleMetadataRefreshPlanner {
         var isChanged = false
 
         if hasOverride, module.overrideBaseHash == nil, let convertedContent {
-            module.overrideBaseHash = Data(convertedContent.utf8).sha256String
+            module.overrideBaseHash = convertedContent.utf8SHA256
             isChanged = true
         }
 
@@ -100,7 +100,7 @@ enum ModuleMetadataRefreshPlanner {
         module.lastConvertedOutputFormat = module.outputFormat
 
         if hasOverride, let baseHash = module.overrideBaseHash {
-            module.hasOverrideConflict = baseHash != Data(convertedContent.utf8).sha256String
+            module.hasOverrideConflict = baseHash != convertedContent.utf8SHA256
         } else {
             module.hasOverrideConflict = false
         }

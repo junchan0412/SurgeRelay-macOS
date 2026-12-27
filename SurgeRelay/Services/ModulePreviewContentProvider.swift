@@ -91,10 +91,14 @@ struct ModulePreviewContentProvider {
         outputFormat: ModuleOutputFormat
     ) async throws -> String? {
         let content = try await reader()
-        guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard !ModuleLines.isBlank(content[...]) else {
             return nil
         }
-        return outputFormat.usesSurgeSyntax ? SurgeModuleSanitizer.sanitize(content) : content
+        guard outputFormat.usesSurgeSyntax else { return content }
+        if content.utf8.count > 64 * 1024 {
+            return await Task.detached(priority: .userInitiated) { SurgeModuleSanitizer.sanitize(content) }.value
+        }
+        return SurgeModuleSanitizer.sanitize(content)
     }
 
     private func recoverLocalSourceContent(for module: RelayModule) async throws -> String {

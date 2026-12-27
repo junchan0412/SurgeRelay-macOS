@@ -302,7 +302,15 @@ Per-module output refresh reports success explicitly and persists localOutputErr
 
 Local output adoption requires a frozen diff, unchanged output and file hash, source-path protection, and an original-file backup before adding or rebinding management markers. Automatic rebinding additionally requires a known path in the same root, matching filename and subscription source, and no other registered module/source owning the old path. Mismatched but valid markers retain a manual review route; malformed markers and unresolved iCloud conflict versions remain blocked. Missing-file recovery publishes only that module to the local target. Folder discovery excludes the active configuration/cache trees and validates stored folder candidates against files, packages, and symbolic links before presenting them.
 
-The module list should not eagerly read every converted preview at launch. `ModulesView` keeps metadata-only search available immediately and builds the heavier converted-content search index only after the user enters a search query. Preserve that lazy behavior when changing search or preview code.
+The module list should not eagerly read every converted preview at launch. `ModulesView` keeps metadata-only search available immediately and builds the heavier converted-content search index only after the user enters a search query. Preserve that lazy behavior when changing search or preview code. Small previews (up to 8 KiB each) share a 256 KiB UTF-8 budget. Other entries retain only a match or miss for the normalized query and preview revision. The sidebar refresh key must include the result query because two queries can have identical module revisions and different matches.
+
+### Native memory regression
+
+Run `python3 -B script/measure_native_memory.py trial --runs 5` from the project root with a fresh result name. The script copies tracked source paths from the working tree into `build/memory/trial`, inserts a driver only into that copy, and builds Release for the current Mac. Each run uses a temporary QA workspace with 100 local modules up to 5 MiB. The driver refreshes metadata, runs the sidebar search loop, verifies 100 hits, holds the index, previews the largest module and updates eight local modules. Confirm the preview digest matches the baseline. The driver bypasses window interaction and automatic services. For startup alone, pass `--app "/path/to/Surge Relay.app"` and optionally `--count 1000` or `--count 5000`.
+
+Each JSON summary row lists mean and sampled peak physical footprint, mean and sampled peak RSS, cumulative kernel peak physical footprint (all in MiB), then elapsed seconds. Sampling targets 20 ms and covers the app process only. Compare medians on the same host and keep initial idle and post-update idle separate.
+
+### Icon and editor loading
 
 `ModuleIconView` must not synchronously read and decode cached icon files from `body`; icon data is loaded on a utility task keyed by module/icon revision. Keep disk I/O out of SwiftUI redraw paths.
 

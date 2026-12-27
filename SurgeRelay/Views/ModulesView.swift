@@ -33,7 +33,7 @@ struct ModulesView: View {
     private var sidebarRefreshToken: SidebarRefreshKey {
         SidebarRefreshKey(revision: model.moduleRevision, query: normalizedSearchText, filter: sidebarFilter,
                           conditions: conditions, sort: sortOrder,
-                          contentKeys: contentIndexState.contentIndexCacheKeys)
+                          contentKeys: contentIndexState.contentIndexCacheKeys, resultQuery: contentIndexState.resultQuery)
     }
 
     private func rebuildContentIndex() async {
@@ -56,8 +56,11 @@ struct ModulesView: View {
             guard !Task.isCancelled else { return }
             let cacheKey = ModuleSearchIndex.contentCacheKey(for: module)
             if let content = try? await model.previewContent(for: module) {
-                nextState.contentIndex[module.id] = await Task.detached(priority: .utility) { content.lowercased() }.value
-                nextState.contentIndexCacheKeys[module.id] = cacheKey
+                let remaining = ModuleSearchContentIndexState.byteLimit - nextState.cachedBytes
+                let result = await Task.detached(priority: .utility) {
+                    ModuleContentResult.evaluate(content, query: query, remainingBytes: remaining)
+                }.value
+                nextState.record(result, id: module.id, key: cacheKey, query: query)
             }
             await Task.yield()
         }
@@ -315,4 +318,5 @@ private struct SidebarRefreshKey: Equatable {
     var conditions: SavedModuleFilter
     var sort: ModuleSortOrder
     var contentKeys: [UUID: String]
+    var resultQuery: String?
 }

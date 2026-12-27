@@ -197,10 +197,10 @@ actor ScriptHubClient {
     }
 
     func validate(_ content: String, outputFormat: ModuleOutputFormat = .surge) throws {
-        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw RelayError.invalidOutput("服务器返回了空内容。") }
-        if trimmed.contains("Script Hub 重写转换: ❌") || trimmed.hasPrefix("<!DOCTYPE html") {
-            throw RelayError.invalidOutput(String(trimmed.prefix(240)))
+        let whitespace = CharacterSet.whitespacesAndNewlines
+        guard let first = content.unicodeScalars.firstIndex(where: { !whitespace.contains($0) }) else { throw RelayError.invalidOutput("服务器返回了空内容。") }
+        if content.contains("Script Hub 重写转换: ❌") || content[first...].hasPrefix("<!DOCTYPE html") {
+            throw RelayError.invalidOutput(String(content.trimmingCharacters(in: whitespace).prefix(240)))
         }
         let markers: [String]
         switch outputFormat {
@@ -213,7 +213,9 @@ actor ScriptHubClient {
         case .quantumultX:
             markers = ["[rewrite_local]", "[filter_local]", "[mitm]", "[task_local]", " url ", "hostname =", "hostname="]
         }
-        guard markers.contains(where: trimmed.contains) else {
+        // Spaces at either edge are significant in a Quantumult X marker.
+        let candidate = outputFormat == .quantumultX ? content.trimmingCharacters(in: whitespace) : content
+        guard markers.contains(where: candidate.contains) else {
             throw RelayError.invalidOutput("没有检测到 \(outputFormat.title) 的有效配置内容。")
         }
     }

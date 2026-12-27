@@ -131,7 +131,7 @@ enum ModuleMetadataParser {
     }
 
     static func applyingDisplayName(_ name: String, to content: String) -> String {
-        let normalized = content.replacingOccurrences(of: "\r\n", with: "\n")
+        let normalized = ModuleLines.normalized(content)
         let line = "#!name=\(name.trimmingCharacters(in: .whitespacesAndNewlines))"
         guard let expression = nameExpression else {
             return line + "\n" + normalized
@@ -150,9 +150,9 @@ enum ModuleMetadataParser {
     static func applyingCategory(_ category: String, to content: String) -> String {
         let value = category.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else {
-            return content.replacingOccurrences(of: "\r\n", with: "\n")
+            return ModuleLines.normalized(content)
         }
-        let normalized = content.replacingOccurrences(of: "\r\n", with: "\n")
+        let normalized = ModuleLines.normalized(content)
         let line = "#!category=\(value)"
         guard let expression = categoryExpression else {
             return line + "\n" + normalized
@@ -170,7 +170,7 @@ enum ModuleMetadataParser {
 
     static func applyingDescription(_ desc: String, to content: String) -> String {
         let value = desc.trimmingCharacters(in: .whitespacesAndNewlines)
-        let normalized = content.replacingOccurrences(of: "\r\n", with: "\n")
+        let normalized = ModuleLines.normalized(content)
         guard !value.isEmpty else { return normalized }
         let line = "#!desc=\(value)"
         guard let expression = descExpression else {
@@ -188,7 +188,7 @@ enum ModuleMetadataParser {
     }
 
     static func applyingIcon(_ iconURL: String?, to content: String) -> String {
-        let normalized = content.replacingOccurrences(of: "\r\n", with: "\n")
+        let normalized = ModuleLines.normalized(content)
         guard let iconURL = iconURL?.trimmingCharacters(in: .whitespacesAndNewlines),
               !iconURL.isEmpty else {
             return normalized
@@ -252,10 +252,40 @@ enum ModuleMetadataParser {
             }
             return result
         }
-        return applyingIcon(
-            iconURL,
-            to: applyingDescription(desc, to: applyingCategory(category, to: applyingDisplayName(name, to: content)))
-        )
+        return rewritingHeaders(in: content) { text in
+            applyingIcon(iconURL, to: applyingDescription(desc, to: applyingCategory(category, to: applyingDisplayName(name, to: text))))
+        }
+    }
+
+    /// The header expressions can match anywhere, including after a section.
+    /// Only detach the large suffix when it cannot contain a marker or CRLF.
+    private static func rewritingHeaders(in content: String, transform: (String) -> String) -> String {
+        let text = ModuleLines.normalized(content)
+        guard text.utf8.count > 64 * 1024 else { return transform(text) }
+        let end: String.Index
+        // Ignore ordinary comments and URL fragments. Keep every possible
+        // hash-bang and subscription, including case-insensitive Unicode forms.
+        var prefix = text.utf8[...]
+        while let hash = prefix.lastIndex(of: 35) {
+            let after = text.utf8.index(after: hash)
+            if after != text.endIndex {
+                let byte = text.utf8[after]
+                if byte == 33 || byte == 83 || byte == 115 || byte >= 128 { break }
+            }
+            prefix = prefix[..<hash]
+        }
+        if let marker = prefix.lastIndex(of: 35) {
+            guard let lf = text.utf8[marker...].firstIndex(of: 10) else { return transform(text) }
+            end = text.utf8.index(after: lf)
+        } else {
+            end = text.startIndex
+        }
+        guard text.utf8[end...].count > 32 * 1024 else { return transform(text) }
+        var result = transform(String(text[..<end]))
+        if result.utf8.elementsEqual(text[..<end].utf8) { return text }
+        result.reserveCapacity(result.utf8.count + text.utf8[end...].count)
+        result.append(contentsOf: text[end...])
+        return result
     }
 
     /// Inserts or refreshes a Script-Hub `#SUBSCRIBED` marker so the generated
@@ -265,7 +295,10 @@ enum ModuleMetadataParser {
         to content: String
     ) -> String {
         guard let subscription else { return content }
-        let normalized = content.replacingOccurrences(of: "\r\n", with: "\n")
+        return rewritingHeaders(in: content) { replacingSubscription(subscription, in: $0) }
+    }
+
+    private static func replacingSubscription(_ subscription: ScriptHubSubscriptionInfo, in normalized: String) -> String {
         let line = "#SUBSCRIBED \(subscription.subscriptionURL)"
         guard let expression = subscribedExpression else {
             return insertingSubscriptionLine(line, into: normalized)
@@ -288,18 +321,16 @@ enum ModuleMetadataParser {
     /// 将一行注释插入模块 `#!` 头部信息块之后，而不是紧跟 `#!name`，
     /// 保证 Surge Relay 追加信息位于模块自身信息下方。
     private static func insertingHeaderLine(_ line: String, into content: String) -> String {
-        let normalized = content.replacingOccurrences(of: "\r\n", with: "\n")
-        var lines = normalized.components(separatedBy: "\n")
-        var insertionIndex = 0
-        while insertionIndex < lines.count {
-            let candidate = lines[insertionIndex]
-                .trimmingCharacters(in: .whitespaces)
-                .replacingOccurrences(of: "\r", with: "")
-            guard candidate.hasPrefix("#!") else { break }
-            insertionIndex += 1
+        let normalized = ModuleLines.normalized(content)
+        for candidate in ModuleLines(normalized) {
+            let trimmed = candidate.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\r", with: "")
+            guard trimmed.hasPrefix("#!") else {
+                var result = normalized
+                result.insert(contentsOf: line + "\n", at: candidate.startIndex)
+                return result
+            }
         }
-        lines.insert(line, at: insertionIndex)
-        return lines.joined(separator: "\n")
+        return normalized + "\n" + line
     }
 
     private static func parseScriptHubSubscriptionURL(_ value: String) -> ScriptHubSubscriptionInfo? {
@@ -433,7 +464,7 @@ struct ModuleArgumentInfo: Hashable, Sendable {
 enum ModuleArgumentProcessor {
     static func configurableContent(_ content: String, overrides: [String: String]) -> String {
         guard !overrides.isEmpty else { return content }
-        return content.components(separatedBy: "\n").map { line in
+        func replacingArguments(in line: String) -> String {
             guard ModuleMetadataLineReader.hashBangName(in: line)?.lowercased() == "arguments",
                   let equal = line.firstIndex(of: "=") else { return line }
             let declaration = String(line[line.index(after: equal)...])
@@ -457,7 +488,20 @@ enum ModuleArgumentProcessor {
                 return rawKey + ":\"" + escaped + "\""
             }
             return String(line[...equal]) + values.joined(separator: String(separator))
-        }.joined(separator: "\n")
+        }
+        var result = ""
+        var start = content.startIndex
+        for raw in ModuleLines(content) where raw.utf8.contains(35) {
+            let replacement = replacingArguments(in: String(raw))
+            guard !replacement.utf8.elementsEqual(raw.utf8) else { continue }
+            if result.isEmpty { result.reserveCapacity(content.utf8.count) }
+            result.append(contentsOf: content[start..<raw.startIndex])
+            result += replacement
+            start = raw.endIndex
+        }
+        guard start != content.startIndex else { return content }
+        result.append(contentsOf: content[start...])
+        return result
     }
 
     static func info(in content: String) -> ModuleArgumentInfo {
@@ -472,32 +516,34 @@ enum ModuleArgumentProcessor {
 
     static func materialize(_ content: String, overrides: [String: String], preservingWhitespace: Bool = false) -> String {
         let info = info(in: content)
-        var resolved = content.replacingOccurrences(of: "\r\n", with: "\n")
+        var resolved = ModuleLines.normalized(content)
         for definition in info.definitions {
             let value = overrides[definition.key] ?? definition.defaultValue
             resolved = resolved.replacingOccurrences(of: "%\(definition.key)%", with: value)
             resolved = resolved.replacingOccurrences(of: "{{{\(definition.key)}}}", with: value)
         }
 
-        if preservingWhitespace {
-            return resolved.components(separatedBy: "\n").filter { !isArgumentMetadata($0) }.joined(separator: "\n")
-        }
-
-        var output: [String] = []
-        var previousWasEmpty = false
-        for line in resolved.components(separatedBy: "\n") {
-            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            if isArgumentMetadata(trimmed) { continue }
-            if trimmed.isEmpty {
-                guard !previousWasEmpty, !output.isEmpty else { continue }
-                previousWasEmpty = true
-            } else {
-                previousWasEmpty = false
+        var output = ""
+        output.reserveCapacity(resolved.utf8.count + 1)
+        var pendingBlank: Substring?
+        var hasLine = false
+        for line in ModuleLines(resolved) {
+            if line.utf8.contains(35), isArgumentMetadata(String(line)) { continue }
+            if preservingWhitespace {
+                if hasLine { output.append("\n") }
+                hasLine = true
+            } else if ModuleLines.isBlank(line) {
+                if !output.isEmpty, pendingBlank == nil { pendingBlank = line }
+                continue
+            } else if let blank = pendingBlank {
+                output.append(contentsOf: blank)
+                output.append("\n")
+                pendingBlank = nil
             }
-            output.append(line)
+            output.append(contentsOf: line)
+            if !preservingWhitespace { output.append("\n") }
         }
-        while output.last?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true { output.removeLast() }
-        return output.joined(separator: "\n") + "\n"
+        return !preservingWhitespace && output.isEmpty ? "\n" : output
     }
 
     private static func parse(_ value: String) -> [(String, String)] {
@@ -602,52 +648,71 @@ private enum ModuleMetadataLineReader {
     static func headerValue(named name: String, in content: String) -> String? {
         var value: String?
         var literal: [String]?
-        content.enumerateLines { line, stop in
+        var remaining = content[...]
+        while let raw = nextLine(&remaining) {
+            let line = String(raw)
             if literal != nil {
                 if line.hasPrefix("  ") {
                     literal?.append(String(line.dropFirst(2)))
-                    return
+                    continue
                 }
                 if line.isEmpty {
                     literal?.append("")
-                    return
+                    continue
                 }
                 value = literal?.joined(separator: "\n")
-                stop = true
-                return
+                break
             }
             if let parsed = parseHashBangLine(line) {
                 let isTag = name == "category" && parsed.name.caseInsensitiveCompare("tag") == .orderedSame
-                guard isTag || parsed.name.caseInsensitiveCompare(name) == .orderedSame else { return }
+                guard isTag || parsed.name.caseInsensitiveCompare(name) == .orderedSame else { continue }
                 let raw = parsed.value
                 if raw.count >= 2, (raw.hasPrefix("\"") && raw.hasSuffix("\"") || raw.hasPrefix("'") && raw.hasSuffix("'")) {
                     value = String(raw.dropFirst().dropLast())
                 } else {
                     value = raw
                 }
-                stop = name != "category" || isTag
-                return
+                if name != "category" || isTag { break }
+                continue
             }
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.isEmpty || trimmed.hasPrefix("#") || trimmed.hasPrefix(";") || trimmed.hasPrefix("//") { return }
-            if line.first?.isWhitespace == true { return }
-            guard let colon = line.firstIndex(of: ":") else { stop = true; return }
+            if trimmed.isEmpty || trimmed.hasPrefix("#") || trimmed.hasPrefix(";") || trimmed.hasPrefix("//") { continue }
+            if line.first?.isWhitespace == true { continue }
+            guard let colon = line.firstIndex(of: ":") else { break }
             let key = String(line[..<colon])
-            if ["http", "rules", "script-providers", "cron", "tiles"].contains(key) { stop = true; return }
-            guard key == name else { return }
+            if ["http", "rules", "script-providers", "cron", "tiles"].contains(key) { break }
+            guard key == name else { continue }
             let scalar = line[line.index(after: colon)...].trimmingCharacters(in: .whitespacesAndNewlines)
             if scalar == "|-" {
                 literal = []
             } else {
                 value = try? JSONDecoder().decode(String.self, from: Data(scalar.utf8))
-                stop = true
+                break
             }
         }
         return literal?.joined(separator: "\n") ?? value
     }
 
+    private static func nextLine(_ remaining: inout Substring) -> Substring? {
+        guard !remaining.isEmpty else { return nil }
+        let end = remaining.firstIndex(where: { $0.isNewline }) ?? remaining.endIndex
+        let line = remaining[..<end]
+        remaining = remaining[end...].dropFirst()
+        return line
+    }
+
+    // Stop at the end of the last possible marker line, even when a module
+    // embeds argument declarations or subscription markers after a section.
+    private static func markerPrefix(_ content: String) -> Substring {
+        guard let hash = content.utf8.lastIndex(of: 35) else { return content.prefix(0) }
+        let end = content[hash...].firstIndex(where: { $0.isNewline }) ?? content.endIndex
+        return content[..<end]
+    }
+
     static func hashBangValue(named name: String, in content: String) -> String? {
-        for line in content.split(whereSeparator: { $0.isNewline }) {
+        var remaining = markerPrefix(content)
+        while let line = nextLine(&remaining) {
+            guard line.utf8.contains(35) else { continue }
             let parsed = parseHashBangLine(String(line))
             guard parsed?.name.caseInsensitiveCompare(name) == .orderedSame else { continue }
             return parsed?.value
@@ -660,7 +725,9 @@ private enum ModuleMetadataLineReader {
     }
 
     static func subscribedValue(in content: String) -> String? {
-        for line in content.split(whereSeparator: { $0.isNewline }) {
+        var remaining = markerPrefix(content)
+        while let line = nextLine(&remaining) {
+            guard line.utf8.contains(35) else { continue }
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
             guard trimmed.hasPrefix("#") else { continue }
             let body = trimmed.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)

@@ -116,6 +116,7 @@ extension AppModel {
                 updateGeneration: updateGeneration,
                 sourceData: revisionSnapshot?.data
             )
+            revisionSnapshot?.data = nil
             guard shouldContinueCurrentWork(generation: updateGeneration) else { return nil }
             guard let currentIndex = modules.firstIndex(where: { $0.id == module.id }),
                   shouldUpdateModule(modules[currentIndex]) else {
