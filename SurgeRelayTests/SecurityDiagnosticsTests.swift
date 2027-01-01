@@ -108,7 +108,6 @@ final class SecurityDiagnosticsTests: XCTestCase {
         let checkedAt = Date(timeIntervalSince1970: 1_800)
         let diagnostics = CredentialDiagnosticSnapshot.current(
             githubTokenStatus: .encrypted,
-            webAccessTokenStatus: .memoryOnly,
             credentialProbe: .from(
                 result: LocalCredentialProbeResult(isAvailable: true, message: "本地加密读写正常。"),
                 checkedAt: checkedAt
@@ -121,7 +120,6 @@ final class SecurityDiagnosticsTests: XCTestCase {
         XCTAssertEqual(diagnostics.probeRecoverySuggestion, "")
         XCTAssertEqual(diagnostics.probeCheckedAt, checkedAt)
         XCTAssertEqual(diagnostics.githubTokenAccount, LocalCredentialStore.githubTokenAccount)
-        XCTAssertEqual(diagnostics.webAccessTokenAccount, LocalCredentialStore.webAccessTokenAccount)
         XCTAssertFalse(diagnostics.note.contains("ghp_"))
         XCTAssertFalse(diagnostics.note.contains("Bearer"))
     }
@@ -129,12 +127,10 @@ final class SecurityDiagnosticsTests: XCTestCase {
     func testCredentialDiagnosticsCanRepresentUncheckedStorage() {
         let diagnostics = CredentialDiagnosticSnapshot.current(
             githubTokenStatus: .notChecked,
-            webAccessTokenStatus: .notChecked,
             credentialProbe: .notChecked
         )
 
         XCTAssertEqual(diagnostics.githubTokenStatus, "尚未检查")
-        XCTAssertEqual(diagnostics.webAccessTokenStatus, "尚未检查")
         XCTAssertEqual(diagnostics.probeStatus, "尚未检查")
     }
 

@@ -2,7 +2,7 @@ import Foundation
 import Network
 
 /// Observes path changes and fires when connectivity becomes reachable again.
-/// Used only for local Web server recovery and deferred GitHub publish retry.
+/// Supports deferred GitHub publishing and shared module registry recovery.
 final class NetworkPathMonitor: @unchecked Sendable {
     var onBecameReachable: (@Sendable () -> Void)?
 

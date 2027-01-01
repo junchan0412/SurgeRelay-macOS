@@ -403,7 +403,7 @@ verify_app_bundle() {
   ok "verified all bundled binaries support macOS $MINIMUM_SYSTEM_VERSION"
   require_file "$app_path/Contents/Resources/AppIcon.icns"
   verify_dynamic_library_linkage "$app_path"
-  node "$ROOT_DIR/script/verify_web_bundle.mjs" "$app_path"
+  [[ ! -e "$app_path/Contents/Resources/WebResources" ]] || fail "removed Web resources remain in release app"
 }
 
 verify_app_zip() {

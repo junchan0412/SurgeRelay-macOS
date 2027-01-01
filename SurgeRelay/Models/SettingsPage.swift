@@ -1,7 +1,7 @@
 import Foundation
 
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, workspaces, publishing, credentials, webManagement, diagnostics
+    case general, workspaces, publishing, sharedModules, sourceHealth, credentials, diagnostics
 
     var id: Self { self }
 
@@ -10,8 +10,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .general: "通用"
         case .workspaces: "工作区与模板"
         case .publishing: "发布"
+        case .sharedModules: "跨设备模块"
+        case .sourceHealth: "来源健康"
         case .credentials: "凭据"
-        case .webManagement: "Web 管理"
         case .diagnostics: "诊断"
         }
     }
@@ -21,8 +22,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .general: "slider.horizontal.3"
         case .workspaces: "square.stack.3d.up"
         case .publishing: "square.and.arrow.up"
+        case .sharedModules: "externaldrive.badge.icloud"
+        case .sourceHealth: "heart.text.square"
         case .credentials: "key"
-        case .webManagement: "network"
         case .diagnostics: "waveform.path.ecg"
         }
     }

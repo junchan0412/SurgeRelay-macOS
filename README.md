@@ -6,7 +6,7 @@
 [![Release](https://img.shields.io/github/v/release/junchan0412/SurgeRelay-macOS?label=最新版本)](https://github.com/junchan0412/SurgeRelay-macOS/releases)
 [![Platform](https://img.shields.io/badge/Platform-macOS-lightgrey)]()
 
-Surge Relay 将 [Script-Hub](https://github.com/Script-Hub-Org/Script-Hub) 的模块、规则集和脚本转换放进 macOS 原生与 Web 工作台。每个模块独立选择输出客户端，并同步到用户选择的本地目录或 GitHub 仓库；同一来源可维护多个客户端版本。本 fork 基于 [EEliberto/SurgeRelay-macOS](https://github.com/EEliberto/SurgeRelay-macOS) 修改，继续遵守 Apache License 2.0。
+Surge Relay 将 [Script-Hub](https://github.com/Script-Hub-Org/Script-Hub) 的模块、规则集和脚本转换整合进 macOS 原生工作台。每个模块独立选择输出客户端，并同步到用户选择的本地目录或 GitHub 仓库；同一来源可维护多个客户端版本。本 fork 基于 [EEliberto/SurgeRelay-macOS](https://github.com/EEliberto/SurgeRelay-macOS) 修改，继续遵守 Apache License 2.0。
 
 当前发布包支持 macOS 15.0 及更高版本。
 
@@ -25,17 +25,17 @@ Surge Relay 将 [Script-Hub](https://github.com/Script-Hub-Org/Script-Hub) 的�
 
 ## ✨ 功能特性
 
-- macOS 与 Web 工作台支持浅色和深色模式。点击统计数字筛选全部、可更新、本地或需要处理的模块，点击最近活动直达对应模块。
+- 原生工作台支持浅色和深色模式。点击统计数字筛选全部、可更新、有本地副本或需要处理的模块，点击最近活动直达对应模块。
 - “待处理”集中显示更新失败、本地输出异常、编辑冲突和同步冲突。失败可直接重试，冲突入口打开对应比较页面。批量更新显示完成数、失败模块和逐项重试。
 - 模块标签支持集中新增、重命名、删除与筛选。多选可一次调整标签、输出客户端、存放位置和刷新策略，并在确认前展示变更。
 - 可复制模块设置生成新草稿，快速创建同类模块。添加时检查相同来源和输出路径，可查看、编辑已有模块，或调整客户端后继续添加。
-- 在 macOS 模块详情的“更多操作”或 Web 概览的“管理关系”中打开“调整详情顺序”。选择常用信息或操作即可移到首位，其他项目保持相对顺序。可多次调整或恢复默认，偏好分别保存在本机和当前浏览器。
+- 在模块详情的“更多操作”中打开“调整详情顺序”。选择常用信息或操作即可移到首位，其他项目保持相对顺序。可多次调整或恢复默认。
 - 模块列表支持组合标签、客户端、存放位置与更新状态筛选，保存常用组合并按名称、标签、更新时间或状态排序。
 - 添加本地文件和批量链接时可先编辑名称、标签和客户端，并查看重复项。模块编辑与正文预览离开前会提示保存或放弃。
 - 设置可配置搜索、添加、更新当前模块和切换工作区快捷键，并导出或恢复可移植偏好设置。配置备份不包含凭据或机器路径。
 - 活动记录可搜索模块名、结果、提交编号与发布文件名，支持展开文件变更和拷贝完整记录；侧栏直接显示筛选条件并可一键重置。
 - 更新流水线最多同时处理 4 个模块，每个模块分别管理缓存与输出；来源检查与原生转换复用下载结果，内容和脚本资源以完整快照提交。
-- macOS 与 Web 内容页支持持久草稿与恢复；遇到服务器版本变化时可比较后再保存。
+- 模块内容页支持持久草稿与恢复。
 - 模块来源支持 Quantumult X、Loon、Surge，输出支持 Surge、Loon、Egern、Quantumult X、Stash、Shadowrocket；未知自动来源按实际文本识别，原生格式保留内容。
 - 转换工具接受文本、HTTP/HTTPS 地址或本地文件，支持规则集、域名集、非域名剩余规则和独立脚本转换。
 - 模块“存放位置”与“初始来源”分离建模：本地 / GitHub 存放，订阅 / 远程 / 自写来源，避免混淆。
@@ -45,7 +45,9 @@ Surge Relay 将 [Script-Hub](https://github.com/Script-Hub-Org/Script-Hub) 的�
 - 本地模块源文件在磁盘上被修改后自动重新转换并刷新输出，无需等待刷新间隔（可在设置中关闭）。
 - 模块内容编辑器支持撤销/重做、查找与替换（含正则）、跳转到行和切换注释。
 - 原生查找与批量替换在后台运行，长文档行号按可见区域绘制；查找最多高亮前 5,000 处，全部替换覆盖整篇文档。
-- App 内 Web 管理、菜单栏操作、后台更新、任务取消、发布预览与删除确认。
+- 菜单栏操作、后台更新、任务取消、发布预览与删除确认。
+- 可选跨设备模块清单同步：使用同一 Surge iCloud 模块根目录与工作区，在各 Mac 同步模块登记；离线冲突可见，删除只影响登记，不删除磁盘文件。
+- 来源健康检查仅探测 HTTP 状态与缓存，不自动改写模块；明确区分 404 和 410，并提供替换来源或保留缓存的恢复路径。
 - 凭据使用配置目录内 AES-256-GCM 本地加密，不依赖系统钥匙串。
 - Sparkle 2 自动更新，Release 提供 `.app.zip` 与 `.pkg`。
 
@@ -88,8 +90,8 @@ Surge Relay 将 [Script-Hub](https://github.com/Script-Hub-Org/Script-Hub) 的�
 - 支持扫描本地根目录已有 `.sgmodule`，在确认预览后纳入管理。
 - 监听本地模块目录：自写本地模块的源文件在 App 外被修改（编辑器、iOS 端 iCloud 同步）后会自动重新转换并刷新输出；判定依据是来源内容 sha256，只处理真正改动过的模块。App 未运行期间的改动会在启动后补扫。
 - 模块内容编辑器提供撤销 / 重做、查找与替换（区分大小写、正则表达式、匹配计数、全部替换）、跳转到行、切换注释和缩进操作。
-- 支持 App 内 Web 管理、菜单栏操作、后台更新状态、任务取消、发布预览和删除确认。
-- GitHub Token 与 Web 管理令牌使用配置目录内的 AES-256-GCM 本地加密文件保存，不依赖系统钥匙串，无开发者账户签名也可正常保存。
+- 支持菜单栏操作、后台更新状态、任务取消、发布预览和删除确认。
+- GitHub Token 使用配置目录内的 AES-256-GCM 本地加密文件保存，不依赖系统钥匙串。
 - 使用 Sparkle 2 App 内自动更新，Release 产物包含 `.app.zip` 和 `.pkg` 安装包。
 
 ## 安装与更新
@@ -123,7 +125,7 @@ xattr -dr com.apple.quarantine "/Applications/Surge Relay.app"
 
 模块按配置归入“本地模块”或“GitHub 模块”，双目标模块可以同时出现在两类中；来源类型不改变存放目标。
 
-模块详情页和 Web 管理端都会优先显示“管理关系”：模块存放、初始来源、订阅原始地址、更新地址、登记地址和本地相对路径会按需分开展示。订阅模块从 `originalURL` 更新，远程来源从登记更新地址更新；如果用户最初登记的是另一个转换后地址，则额外显示为“登记地址”，避免把它误认为实际更新地址。判断独立文件写到哪里时看“模块存放”；判断它是由订阅转换、远程更新还是本地编写时看“初始来源”；判断后续从哪里读取内容时看“更新地址”或“订阅原始地址”。
+模块详情页优先显示“管理关系”：模块存放、初始来源、订阅原始地址、更新地址、登记地址和本地相对路径会按需分开展示。订阅模块从 `originalURL` 更新，远程来源从登记更新地址更新；如果用户最初登记的是另一个转换后地址，则额外显示为“登记地址”，避免把它误认为实际更新地址。判断独立文件写到哪里时看“模块存放”；判断它是由订阅转换、远程更新还是本地编写时看“初始来源”；判断后续从哪里读取内容时看“更新地址”或“订阅原始地址”。
 
 本地发布时，如果某个本地 `file://` 模块的输出路径正好就是它自己的原始路径，App 会跳过写入，避免覆盖你正在使用的原模块。只有当你把模块发布到另一个文件名或另一个文件夹时，才会生成新的独立输出文件。
 
@@ -141,7 +143,7 @@ xattr -dr com.apple.quarantine "/Applications/Surge Relay.app"
 
 模块列表右键菜单提供“编辑（视图编辑 / 文本编辑）/ 在访达中显示（本地模块）/ 更新 / 复制模块 / 拷贝更新地址 / 拷贝输出路径 / 删除”。“更新”只更新该模块；“复制模块”会以唯一名称生成保留全部设置的副本并自动更新；“删除”提供三档：仅从列表移除、删除并清理受管输出、彻底删除（含自写源文件）。彻底删除会连磁盘上的输出 / 源文件一并删除，需确认；受管输出指带 Surge Relay 管理标记的文件。
 
-自定义图标会重写模块输出中的 `#!icon`：来源里的图标缺失或不匹配时自动补齐/替换，未填写自定义图标时保留来源图标。图标地址同时写入模块基本信息，桌面端、Web 管理端和发布产物使用同一个值。
+自定义图标会重写模块输出中的 `#!icon`：来源里的图标缺失或不匹配时自动补齐/替换，未填写自定义图标时保留来源图标。图标地址同时写入模块基本信息，原生界面和发布产物使用同一个值。
 
 ## 发布目标
 
@@ -190,7 +192,7 @@ GitHub 发布需要配置 owner、repository、branch、目录和 Token。模块
 
 ## 转换工具
 
-原生与 Web 工作台均提供“转换工具”。输入地址或粘贴内容，选择输出客户端，再复制或保存结果；转换过程支持取消。工具保留当前工作区的表单，输入或工作区变化后旧响应不会覆盖新结果。
+原生工作台提供“转换工具”。输入地址或粘贴内容，选择输出客户端，再复制或保存结果；转换过程支持取消。工具保留当前工作区的表单，输入或工作区变化后旧响应不会覆盖新结果。
 
 规则集可读取 Surge/Loon、QX、Clash `payload`、纯域名及 IPv4/IPv6 CIDR，六客户端均输出 `.list`；Stash 文件内容为 `payload:` YAML，QX 文件为带策略的纯过滤列表。QX 需要指定 `REJECT`、`DIRECT` 或已有策略名称。Surge/Egern/Stash 还可输出域名集和非域名剩余规则。“释放注释关键字”会启用匹配的注释规则，“删除关键字”移除匹配项，多项使用 `+` 分隔。
 
@@ -204,22 +206,10 @@ GitHub 发布需要配置 owner、repository、branch、目录和 Token。模块
 - QX 不支持的配置段、规则或脚本特性会返回明确错误。跨格式 QX 模块中的脚本需要配置可公开访问的 GitHub/Worker 地址托管生成资源。
 - 当前证据覆盖固定 Script-Hub 引擎、文件事务、API 与界面行为；各客户端实际导入运行和 macOS 15 系统验收需单独执行。
 
-## Web 管理
-
-启用 Web 管理后，App 会在本机启动一个管理服务。默认仅监听本机地址；如果允许局域网访问，建议只在可信网络内使用。
-
-按 ⌘ / Ctrl + K 或在非输入区域按 `/` 可聚焦模块搜索；列表支持方向键、Home / End，实时更新会保留焦点。内容页支持 ⌘ / Ctrl + S 写入，并显示载入、未保存、写入中和读取失败重试状态。保存或恢复期间继续输入的内容会保留为草稿。
-
-“活动记录”显示当前工作区的原生待保存队列、提交顺序和等待/执行/失败状态，可重试失败项或取消等待项。Web 模块配置在任务进行时提示忙碌并保留草稿，任务结束后可再次保存。
-
-Web 管理使用访问令牌建立 `HttpOnly` 会话 cookie，普通 API 和事件流禁用缓存，并对写操作做同源 `Origin` 或 `Referer` 校验。命令行或自动化客户端可以使用 `Authorization: Bearer <token>`；浏览器页面建立会话后不再把原始 token 写入 `sessionStorage`。访问令牌不会出现在诊断报告中。你可以在设置中查看 Web 服务状态、访问范围和令牌存储状态。
-
 ## 安全边界
 
-Surge Relay 1.3.x 对 Web 管理、Script-Hub 引擎和 GitHub 发布做了安全收紧：
+Web 管理服务、监听端口、浏览器认证和前端资源已移除；应用不再暴露管理 HTTP API。
 
-- Web 管理 HTTP 解析器会拒绝负数、非法或超过 4 MB 的 `Content-Length`，避免异常请求造成崩溃。
-- Web 写操作需要同源 `Origin` / `Referer`，或显式 Bearer token；URL query token 只用于首次建立会话。
 - Script-Hub 上游模块必须来自 `Script-Hub-Org/Script-Hub` 的固定 tag 或 commit，默认不再使用浮动 `main`。
 - Script-Hub 模块里引用的脚本会被强制固定到同一个上游 revision，并记录脚本 SHA-256 hash；同一个固定 revision 的 hash 异常变化会被拒绝。
 - JavaScriptCore HTTP bridge 只允许 `http` / `https`，会拦截本机、`.local`、内网、链路本地和保留地址，并把响应体限制为 20 MB。
@@ -231,10 +221,10 @@ Surge Relay 1.3.x 对 Web 管理、Script-Hub 引擎和 GitHub 发布做了安�
 
 Surge Relay 不再访问系统钥匙串：
 
-- GitHub Token 与 Web 管理令牌保存到配置目录的 `credentials.encrypted`。
+- GitHub Token 保存到配置目录的 `credentials.encrypted`。
 - 加密密钥保存在同目录的 `credentials.key`，使用 AES-256-GCM 加密，两个文件权限都限制为当前用户可读写。
 - 无开发者账户、未签名或 ad-hoc 签名构建同样可以正常保存和读取凭据。
-- 本地加密存储不可用时，App 会暂时沿用旧同步配置中的 GitHub Token，或仅在本次运行内存中保留 Web 管理令牌。
+- 本地加密存储不可用时，App 会暂时沿用旧同步配置中的 GitHub Token。
 - “凭据”设置页可以主动执行本地加密读写检查，检查会写入并立即删除临时诊断项。
 
 ## ❓ 常见问题
@@ -249,8 +239,7 @@ Surge Relay 不再访问系统钥匙串：
 
 ```text
 SurgeRelay/            # 应用主代码（Models / Services / Utilities / Views）
-SurgeRelay/WebResources/  # App 内 Web 管理前端（HTML + JS）
-SurgeRelayTests/       # 单元测试（发布、GitHub、Web 安全、本地发布、筛选等）
+SurgeRelayTests/       # 原生单元测试（发布、GitHub、本地发布、筛选等）
 Deployment/            # 部署示例（Cloudflare Worker）
 script/                # 构建 / 发布 / 校验脚本
 docs/                  # 进阶文档（GitHub-Cloudflare、发布加固、上游同步）
@@ -286,18 +275,6 @@ xcodebuild build \
 测试构建：
 
 ```bash
-node --check SurgeRelay/WebResources/web-logic.js
-node --check SurgeRelay/WebResources/web-options.js
-node --check SurgeRelay/WebResources/web-format.js
-node --check SurgeRelay/WebResources/web-markup.js
-node --check SurgeRelay/WebResources/web-api.js
-node --check SurgeRelay/WebResources/web-state.js
-node --check SurgeRelay/WebResources/web-editor.js
-node --check SurgeRelay/WebResources/web-feedback.js
-node --check SurgeRelay/WebResources/web-preview.js
-node --check SurgeRelay/WebResources/app.js
-node script/test_web_resources.mjs
-node script/test_web_dom_resources.mjs
 ./script/check_release_configuration.sh
 
 ./script/run_swift_qa.sh
@@ -309,7 +286,7 @@ PR 与 `main` push 使用同一隔离回归入口；日志、xcresult 和执行/
 
 正式发布需要 Sparkle EdDSA 私钥和固定自签名 Code Signing 证书。构建脚本会生成 `.app.zip`、`.pkg`、sha256 文件和 Sparkle 签名元数据，并可更新 `appcast.xml`。
 
-发布前可先运行无需证书和 GitHub secret 的配置预检，确认版本号、Sparkle 配置、Web 资源语法和行为/DOM 测试、appcast、entitlement、发布脚本和 GitHub Actions 入口保持一致：
+发布前可先运行无需证书和 GitHub secret 的配置预检，确认版本号、Sparkle 配置、appcast、entitlement、发布脚本和 GitHub Actions 入口保持一致：
 
 ```bash
 VERSION=X.Y.Z BUILD=N ./script/check_release_configuration.sh
@@ -350,7 +327,7 @@ EXPECTED_CODESIGN_AUTHORITY="Surge Relay Self-Signed Code Signing" \
 
 ## 工作区、模板与恢复
 
-在设置的“工作区”页新建、重命名或切换工作区。每次只运行一个工作区，各自保存模块、GitHub仓库、凭据、草稿、版本历史和缓存。新工作区从空内容开始，默认只启用本地 Surge，GitHub、Web 和自动发布关闭；按需配置其它客户端。切换会等待旧任务取消和落盘，不可取消的提交结束前不能切换。
+在设置的“工作区”页新建、重命名或切换工作区。每次只运行一个工作区，各自保存模块、GitHub仓库、凭据、草稿、版本历史和缓存。新工作区从空内容开始，默认只启用本地 Surge，GitHub 和自动发布关闭；按需配置其它客户端。切换会等待旧任务取消和落盘，不可取消的提交结束前不能切换。
 
 点击工作区旁的“迁移…”选择新位置。应用先保存并等待任务结束，把配置与缓存放入新位置的 `Configuration`、`Cache`，更新登记后载入；模块身份、草稿、历史、凭据和工具表单保留。各客户端发布目录仍使用原设置。目标已有同名数据或属于其它工作区时会拒绝覆盖；迁移失败保留原数据。旧配置与缓存目录重叠时，旧缓存中的用户文件会留在原处并提示。
 
@@ -364,7 +341,7 @@ EXPECTED_CODESIGN_AUTHORITY="Surge Relay Self-Signed Code Signing" \
 
 活动记录的性能明细区分下载、转换、缓存和发布，未知字节数显示未采集。内容字节不等于实际网络或物理磁盘流量，各并行阶段时间不能直接相加当作总耗时。Script-Hub转换在独立helper中执行，支持超时与取消。
 
-Web端支持逐目标发布预览/确认/重试、同步差异比较和历史回退。发布确认绑定预览内容与目标；内容、仓库或工作区变化后需要重新预览。未保存草稿按工作区独立保留，服务器版本变化时先比较再保存。
+原生端支持逐目标发布预览/确认/重试、同步差异比较和历史回退。发布确认绑定预览内容与目标；内容、仓库或工作区变化后需要重新预览。未保存草稿按工作区独立保留。
 
 ## 开源协议
 

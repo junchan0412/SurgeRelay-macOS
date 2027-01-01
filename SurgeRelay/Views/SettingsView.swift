@@ -1,11 +1,8 @@
 import AppKit
-import CoreImage
-import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
-    @State private var showsWebQRCode = false
 
     private var selection: Binding<SettingsPage?> {
         Binding(get: { model.settingsPage }, set: { if let page = $0 { model.settingsPage = page } })
@@ -76,38 +73,6 @@ struct SettingsView: View {
         .task {
             if !AppRuntimeOptions.isUIQAMode {
                 model.ensureGitHubTokenLoaded()
-                model.ensureWebAccessTokenForEditing()
-            }
-        }
-        .sheet(isPresented: $showsWebQRCode) {
-            if let url = model.webManagementURL, let displayURL = model.webManagementDisplayURL {
-                VStack(spacing: 0) {
-                    SheetHeader("扫码打开 Web 管理", subtitle: "局域网内移动设备可扫码进入工作台", systemImage: "qrcode")
-                    VStack(spacing: 14) {
-                        if let image = qrCodeImage(for: url.absoluteString) {
-                            Image(nsImage: image)
-                                .interpolation(.none)
-                                .resizable()
-                                .frame(width: 220, height: 220)
-                                .padding(12)
-                                .background(Color.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                        Text(displayURL.absoluteString)
-                            .font(.system(size: 12, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                    }
-                    .padding(24)
-                    .frame(maxWidth: .infinity)
-                    .background(Design.Palette.canvas)
-
-                    SheetActionFooter {
-                        Spacer()
-                        Button("完成") { showsWebQRCode = false }
-                            .keyboardShortcut(.defaultAction)
-                    }
-                }
-                .frame(minWidth: 340)
             }
         }
     }
@@ -117,8 +82,9 @@ struct SettingsView: View {
         case .general: "配置外观、自动同步与内置引擎更新。"
         case .workspaces: "管理独立工作区、目录迁移与可复用模板。"
         case .publishing: "管理各客户端本地目录与 GitHub 仓库分发。"
+        case .sharedModules: "同步模块清单并查看目录与本机的差异。"
+        case .sourceHealth: "仅检查来源可达性、状态码和缓存可用性。"
         case .credentials: "管理保存在本机 AES-256-GCM 加密文件中的令牌。"
-        case .webManagement: "开启本地或局域网浏览器远程管理界面。"
         case .diagnostics: "查看签名状态、运行环境自检与崩溃报告。"
         }
     }
@@ -129,18 +95,11 @@ struct SettingsView: View {
         case .general: SettingsGeneralView()
         case .workspaces: SettingsWorkspacesView()
         case .publishing: SettingsPublishingView()
+        case .sharedModules: SharedModuleRegistryView()
+        case .sourceHealth: SourceHealthView()
         case .credentials: SettingsCredentialsView()
-        case .webManagement: SettingsWebManagementView(showsWebQRCode: $showsWebQRCode)
         case .diagnostics: SettingsDiagnosticsView()
         }
     }
 
-    private func qrCodeImage(for value: String) -> NSImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(value.utf8)
-        filter.correctionLevel = "M"
-        guard let output = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 10, y: 10)),
-              let image = CIContext().createCGImage(output, from: output.extent) else { return nil }
-        return NSImage(cgImage: image, size: NSSize(width: output.extent.width, height: output.extent.height))
-    }
 }

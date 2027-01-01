@@ -67,6 +67,8 @@ enum UpdateFailureFormatter {
         let base = switch status {
         case 404:
             "原始链接返回 \(statusText)\(target)，请检查文件是否已删除、改名、分支/路径是否变化，或仓库是否公开且当前链接有访问权限。"
+        case 410:
+            "原始链接返回 \(statusText)\(target)，来源已明确移除；请替换地址或保留当前缓存。"
         case 401:
             "原始链接返回 \(statusText)\(target)，请检查是否需要登录、Token 或访问权限。"
         case 403:
@@ -82,6 +84,11 @@ enum UpdateFailureFormatter {
         let body = cleanedHTTPBody(message)
         guard !body.isEmpty else { return base }
         return "\(base)\n服务器返回：\(body)"
+    }
+
+    static func isUnavailableSourceFailure(_ message: String) -> Bool {
+        let firstLine = message.components(separatedBy: .newlines).first ?? message
+        return firstLine.contains("原始链接返回 404") || firstLine.contains("原始链接返回 410")
     }
 
     private static func urlErrorMessage(_ error: URLError, sourceURL: String?) -> String {

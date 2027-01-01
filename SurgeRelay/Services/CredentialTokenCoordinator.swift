@@ -3,18 +3,11 @@ import Foundation
 enum CredentialTokenCoordinator {
     typealias TokenLoader = () throws -> String
     typealias TokenSaver = (String) throws -> Void
-    typealias RandomByteGenerator = (Int) -> [UInt8]?
 
     struct GitHubTokenLoadResult: Equatable {
         var token: String
         var storageStatus: CredentialStorageStatus
         var shouldClearLegacyToken: Bool
-        var statusMessage: String?
-    }
-
-    struct WebAccessTokenLoadResult: Equatable {
-        var token: String
-        var storageStatus: CredentialStorageStatus
         var statusMessage: String?
     }
 
@@ -65,43 +58,4 @@ enum CredentialTokenCoordinator {
         }
     }
 
-    static func loadWebAccessToken(
-        loadStoredToken: TokenLoader = { try LocalCredentialStore.loadWebAccessToken() },
-        saveStoredToken: TokenSaver = { try LocalCredentialStore.saveWebAccessToken($0) },
-        generateToken: () -> String = { generateWebAccessToken() }
-    ) -> WebAccessTokenLoadResult {
-        do {
-            let storedToken = try loadStoredToken().trimmingCharacters(in: .whitespacesAndNewlines)
-            if !storedToken.isEmpty {
-                return WebAccessTokenLoadResult(token: storedToken, storageStatus: .encrypted)
-            }
-            let token = generateToken()
-            try saveStoredToken(token)
-            return WebAccessTokenLoadResult(token: token, storageStatus: .encrypted)
-        } catch {
-            return WebAccessTokenLoadResult(
-                token: generateToken(),
-                storageStatus: .memoryOnly,
-                statusMessage: "无法访问本地加密存储，Web 管理访问令牌仅在本次运行中有效"
-            )
-        }
-    }
-
-    static func generateWebAccessToken(
-        randomBytes: RandomByteGenerator = secureRandomBytes
-    ) -> String {
-        if let bytes = randomBytes(32), bytes.count == 32 {
-            return bytes.map { String(format: "%02x", $0) }.joined()
-        }
-        return UUID().uuidString.replacingOccurrences(of: "-", with: "")
-            + UUID().uuidString.replacingOccurrences(of: "-", with: "")
-    }
-
-    private static func secureRandomBytes(count: Int) -> [UInt8]? {
-        var bytes = [UInt8](repeating: 0, count: count)
-        for index in bytes.indices {
-            bytes[index] = UInt8.random(in: .min ... .max)
-        }
-        return bytes
-    }
 }

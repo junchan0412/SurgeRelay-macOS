@@ -33,7 +33,6 @@ final class AppModel {
     let cacheDirectoryURL: URL
     let isLegacyWorkspace: Bool
     let runtimeID = UUID()
-    @ObservationIgnored var webSnapshotRevision: UInt64 = 0
     var workspaceIsActive = true
     var isWorkspaceTransitioning = false
     @ObservationIgnored var configurationRelocationCommit: (@Sendable (URL) throws -> Void)?
@@ -73,9 +72,7 @@ final class AppModel {
     var workActivity: WorkActivity = .idle
     var presentedError: String?
     var githubToken: String
-    var webAccessToken: String
     var githubTokenStorageStatus: CredentialStorageStatus
-    var webAccessTokenStorageStatus: CredentialStorageStatus
     var credentialProbe: LocalCredentialProbeSnapshot
     /// Set to true to ask the main window to present the in-app settings sheet
     /// (used by the menu bar, the ⌘, command, and the toolbar gear button).
@@ -86,7 +83,13 @@ final class AppModel {
     var synchronizationTotalCount = 0
     var synchronizingModuleIDs: Set<UUID> = []
     var synchronizingModuleID: UUID? { modules.first { synchronizingModuleIDs.contains($0.id) }?.id }
-    var webServerState: WebServerRuntimeState = .stopped
+    var sharedModuleRegistryStatus = SharedModuleRegistryStatus.disabled
+    var sharedModuleRegistryConflicts: [SharedModuleRegistryConflict] = []
+    var isSynchronizingSharedModuleRegistry = false
+    var isCheckingSourceHealth = false
+    var sourceHealthSnapshots: [SourceHealthSnapshot] = []
+    @ObservationIgnored let sourceHealthService = SourceHealthService()
+    @ObservationIgnored var sourceHealthSchedulerTask: Task<Void, Never>?
     var updateHistory: [UpdateHistoryEntry]
     var moduleTemplates: [ModuleTemplate]
     var conversionToolDraft = ConversionToolDraft()
@@ -121,9 +124,13 @@ final class AppModel {
     @ObservationIgnored let fileStore: ModuleFileStore
     @ObservationIgnored private(set) lazy var iconStore = ModuleIconStore(cacheDirectory: cacheDirectoryURL, session: session)
     @ObservationIgnored let processingWorker = ModuleProcessingWorker()
-    @ObservationIgnored let webServer = WebManagementServer()
     @ObservationIgnored let networkPathMonitor = NetworkPathMonitor()
     @ObservationIgnored let localSourceWatcher = LocalSourceWatcher()
+    @ObservationIgnored var sharedModuleRegistrySyncTask: Task<Void, Never>?
+    @ObservationIgnored var sharedModuleRegistryBaseline: [UUID: SharedModuleMetadata] = [:]
+    @ObservationIgnored var sharedModuleRegistryRevisions: [UUID: [String: UInt64]] = [:]
+    @ObservationIgnored let sharedModuleRegistryWatcher = LocalSourceWatcher()
+    @ObservationIgnored var sharedModuleRegistryWatcherTask: Task<Void, Never>?
     @ObservationIgnored var foregroundWorkTask: Task<Void, Never>?
     @ObservationIgnored var moduleUpdateTask: Task<[ModuleUpdateOutcome?], Never>?
     @ObservationIgnored var updatePreparationTask: Task<Void, Never>?
@@ -150,8 +157,7 @@ final class AppModel {
     @ObservationIgnored var localModuleOutputFoldersLastRefreshes: [ModuleOutputFormat: Date] = [:]
     @ObservationIgnored static let automaticPublishDelaySeconds = 30
     @ObservationIgnored var cachedModuleSummary: ModuleCollectionSummary?
-    @ObservationIgnored var cachedWebProjection: WebModuleProjectionCache?
-    @ObservationIgnored let webActionTickets = WebActionTickets()
+    @ObservationIgnored let publishReviewTickets = PublishReviewTickets()
     @ObservationIgnored var modulePreviewDrafts: [UUID: ModulePreviewDraft] = [:] {
         didSet { schedulePreviewDraftPersistence() }
     }
@@ -223,10 +229,15 @@ final class AppModel {
         modulePreviewDrafts = drafts
         restoredPreviewDraftIDs = Set(drafts.keys)
         githubToken = legacyGitHubToken
-        webAccessToken = ""
         githubTokenStorageStatus = legacyGitHubToken.isEmpty ? .notChecked : .legacyConfigurationFallback
-        webAccessTokenStorageStatus = .notChecked
         credentialProbe = .notChecked
+        sourceHealthSnapshots = PersistenceStore.loadSourceHealth(in: contextValue.configurationDirectory)
+        sharedModuleRegistryRevisions = PersistenceStore.loadSharedRegistryRevisions(in: contextValue.configurationDirectory)
+        sharedModuleRegistryBaseline = PersistenceStore.loadSharedRegistryBaseline(in: contextValue.configurationDirectory)
+            ?? Dictionary(uniqueKeysWithValues: loadedModules.compactMap { module in
+            SharedModuleMetadata(module: module, rootDirectoryPath: loadedSettings.localModuleDirectory)
+                .map { (module.id, $0) }
+        })
         selectedModuleID = Self.overviewSelectionID
         if persistsOnInit, !AppRuntimeOptions.isUIQAMode {
             enqueueConfiguration(loadedSettings, fileName: "settings.json")
@@ -283,7 +294,7 @@ final class AppModel {
                 hasStarted = false
                 startupRecoveryFailed = true
                 startupRecoveryPending = false
-                presentedError = "启动恢复未完成，自动任务与 Web 服务暂未启动：\(error.localizedDescription)"
+                presentedError = "启动恢复未完成，自动任务暂未启动：\(error.localizedDescription)"
                 return
             }
             startupRecoveryFailed = false
@@ -291,10 +302,13 @@ final class AppModel {
             endWork(.restoringPreview)
             guard !Task.isCancelled, workspaceIsActive, !isWorkspaceTransitioning else { return }
             scheduledRefreshBaseline = (!performLaunchRefresh || !settings.automaticallyUpdateOnLaunch) ? .now : nil
-            applyWebServerSettings(persist: false)
             startNetworkRecoveryMonitor()
             guard !Task.isCancelled, workspaceIsActive else { return }
             await refreshModuleMetadataFromCache()
+            guard !Task.isCancelled, workspaceIsActive else { return }
+            await synchronizeSharedModuleRegistry()
+            refreshSharedModuleRegistryWatching()
+            restartSourceHealthScheduler()
             guard !Task.isCancelled, workspaceIsActive else { return }
             // 在启动期任何自动更新之前先处理磁盘上已被直接删除的本地模块，
             // 防止已删文件在启动更新或输出刷新中被自动写回恢复。

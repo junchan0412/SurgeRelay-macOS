@@ -48,7 +48,7 @@ extension AppModel {
                 guard self.shouldContinueCurrentWork() else { return }
                 if preview.requiresDeletionConfirmation {
                     self.endWork(.automaticPublishing)
-                    let payload = try await self.webPublishPreview(WebPublishPreviewRequest(scope: "githubAll"), retainsForNativeUI: true)
+                    let payload = try await self.preparePublishReview(PublishReviewScope(scope: "githubAll"))
                     self.retainNativePublishPreview(payload)
                     return
                 }

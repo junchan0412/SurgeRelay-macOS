@@ -205,10 +205,11 @@ struct ModuleSidebarToolbarContent: View {
         Button {
             scanLocalModules()
         } label: {
-            Label("扫描本地模块…", systemImage: "folder.badge.plus")
+            Label("扫描本地模块", systemImage: "folder.badge.plus")
         }
         .disabled(model.isWorking || isScanningLocalModules)
         .help("扫描本地目录的 Surge、Loon、Quantumult X 模块及带订阅来源的 Stash 覆写，并纳入管理")
+        .accessibilityIdentifier("modules.scan-local")
     }
 
     private var publishAllHelp: String {

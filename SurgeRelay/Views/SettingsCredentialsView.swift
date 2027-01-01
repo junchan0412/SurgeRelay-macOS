@@ -25,7 +25,6 @@ struct SettingsCredentialsView: View {
     var body: some View {
         SettingsForm {
             githubTokenSection
-            webAccessTokenSection
             SettingsSection("本地加密存储状态") {
                 localCredentialDiagnosticsContent
             }
@@ -33,7 +32,6 @@ struct SettingsCredentialsView: View {
         .onAppear {
             if !AppRuntimeOptions.isUIQAMode {
                 model.ensureGitHubTokenLoaded()
-                model.ensureWebAccessTokenForEditing()
             }
         }
     }
@@ -83,36 +81,6 @@ struct SettingsCredentialsView: View {
         }
     }
 
-    private var webAccessTokenSection: some View {
-        SettingsSection("Web 管理令牌") {
-            SettingsSecureFieldRow("令牌", icon: "network.badge.shield.half.filled", text: Binding(
-                get: { model.webAccessToken },
-                set: { model.webAccessToken = $0 }
-            ))
-            SettingsInfoRow("保存状态", icon: webAccessTokenStorageImage) {
-                Label(model.webAccessTokenStorageStatus.title, systemImage: webAccessTokenStorageImage)
-                    .foregroundStyle(webAccessTokenStorageColor)
-            }
-            SettingsInfoRow("用途", icon: "network.badge.shield.half.filled") {
-                Text("访问 Web 管理页面时使用；可自己填写，也可生成随机令牌。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-            }
-            SettingsControlRow("操作", icon: "ellipsis.circle") {
-                HStack(spacing: 8) {
-                    Button("保存到本地", systemImage: "lock.fill") { model.saveWebAccessToken() }
-                    Button("生成新令牌", systemImage: "arrow.triangle.2.circlepath") { model.resetWebAccessToken() }
-                    Button("拷贝令牌", systemImage: "doc.on.doc") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(model.webAccessToken, forType: .string)
-                    }
-                    .disabled(model.webAccessToken.isEmpty)
-                }
-            }
-        }
-    }
-
     private var localCredentialDiagnosticsContent: some View {
         let credentials = model.credentialDiagnostics()
         return Group {
@@ -149,11 +117,6 @@ struct SettingsCredentialsView: View {
                 account: credentials.githubTokenAccount,
                 status: credentials.githubTokenStatus
             )
-            credentialLabel(
-                "Web 管理令牌",
-                account: credentials.webAccessTokenAccount,
-                status: credentials.webAccessTokenStatus
-            )
             Label(credentials.note, systemImage: "lock.fill")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -174,22 +137,6 @@ struct SettingsCredentialsView: View {
 
     private var githubTokenStorageColor: Color {
         switch model.githubTokenStorageStatus {
-        case .encrypted: Design.Palette.success
-        case .notChecked, .notConfigured: .secondary
-        case .legacyConfigurationFallback, .memoryOnly, .unavailable: Design.Palette.warning
-        }
-    }
-
-    private var webAccessTokenStorageImage: String {
-        switch model.webAccessTokenStorageStatus {
-        case .encrypted: "lock.fill"
-        case .notChecked, .notConfigured: "questionmark.circle"
-        case .legacyConfigurationFallback, .memoryOnly, .unavailable: "exclamationmark.triangle.fill"
-        }
-    }
-
-    private var webAccessTokenStorageColor: Color {
-        switch model.webAccessTokenStorageStatus {
         case .encrypted: Design.Palette.success
         case .notChecked, .notConfigured: .secondary
         case .legacyConfigurationFallback, .memoryOnly, .unavailable: Design.Palette.warning

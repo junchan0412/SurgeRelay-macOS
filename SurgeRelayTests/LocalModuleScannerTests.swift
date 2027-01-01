@@ -184,10 +184,80 @@ final class LocalModuleScannerTests: XCTestCase {
         let report = try LocalModuleScanner.report(in: root.path,
             existingModules: [], publishedFilePaths: [])
 
-        XCTAssertEqual(report.candidates.map(\.relativePath), ["Original.sgmodule"])
-        XCTAssertEqual(report.skippedFiles.count, 3)
+        XCTAssertEqual(report.candidates.map(\.relativePath), ["Old-Combined.sgmodule", "Original.sgmodule"])
+        XCTAssertEqual(report.skippedFiles.count, 2)
         XCTAssertTrue(report.skippedFiles.allSatisfy { $0.reason == "这是 Surge Relay 发布文件" })
         XCTAssertEqual(try Data(contentsOf: root.appending(path: "Original.sgmodule")), original)
+    }
+
+    func testScanCanAdoptPublishedOutputAtItsManagedPathOnAnotherDevice() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let path = "Tools/Relay-Output.sgmodule"
+        let output = Data("""
+        #!name=Relay Output
+        #SUBSCRIBED http://script.hub/file/_start_/https://example.com/source.sgmodule/_end_/Relay-Output.sgmodule?type=surge-module&target=surge-module
+        [Rule]
+        FINAL,DIRECT
+        """.utf8)
+        let file = root.appending(path: path)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try ManagedPublishedFile.dataWrapping(output, relativePath: path).write(to: file)
+
+        let report = try LocalModuleScanner.report(in: root.path, existingModules: [], publishedFilePaths: [])
+        let candidate = try XCTUnwrap(report.candidates.first)
+        XCTAssertEqual(candidate.relativePath, path)
+        XCTAssertEqual(candidate.sourceURL, "https://example.com/source.sgmodule")
+        XCTAssertEqual(candidate.outputFormat, .surge)
+
+        let snapshot = try LocalModuleScanner.snapshotForImport(candidate, rootDirectoryPath: root.path)
+        XCTAssertEqual(snapshot.candidate.scriptHubSubscription?.originalURL, candidate.sourceURL)
+        XCTAssertTrue(snapshot.content.contains("# Surge Relay managed output"))
+    }
+
+    @MainActor
+    func testImportAdoptsPublishedOutputWithoutChangingICloudFile() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let directory = root.appending(path: "Modules")
+        try FileManager.default.createDirectory(at: directory.appending(path: "Tools"), withIntermediateDirectories: true)
+        let relativePath = "Tools/Relay-Output.sgmodule"
+        let output = Data("""
+        #!name=Relay Output
+        #SUBSCRIBED http://script.hub/file/_start_/https://example.com/source.sgmodule/_end_/Relay-Output.sgmodule?type=surge-module&target=surge-module
+        [Rule]
+        FINAL,DIRECT
+        """.utf8)
+        let file = directory.appending(path: relativePath)
+        try ManagedPublishedFile.dataWrapping(output, relativePath: relativePath).write(to: file)
+
+        let context = WorkspaceContext(id: UUID(), name: "Cross-device adoption",
+            configurationDirectory: root.appending(path: "Configuration"),
+            cacheDirectory: root.appending(path: "Cache"), allowsLegacyFallback: false)
+        let model = AppModel(context: context, persistsOnInit: false)
+        defer { model.persistenceFeedbackTask?.cancel() }
+        model.settings.localModuleDirectory = directory.path
+        model.settings.setLocalStorage(ClientLocalStorage(isEnabled: true, directory: directory.path), for: .surge)
+        model.settings.publishToLocal = false
+        model.settings.publishToGitHub = false
+        model.settings.watchesLocalModuleChanges = false
+
+        let report = try await model.scanExistingLocalModules()
+        let candidate = try XCTUnwrap(report.candidates.first)
+        XCTAssertEqual(candidate.relativePath, relativePath)
+        await model.importLocalModules([candidate])
+
+        let imported = try XCTUnwrap(model.modules.first)
+        XCTAssertEqual(imported.sourceURL, "https://example.com/source.sgmodule")
+        XCTAssertEqual(imported.localStorageRelativePath, relativePath)
+        XCTAssertEqual(imported.outputFormat, .surge)
+        let expectedFile = ManagedPublishedFile.dataWrapping(output, relativePath: relativePath)
+        XCTAssertEqual(try Data(contentsOf: file), expectedFile)
+        let cachedContent = try await model.fileStore.readComponent(id: imported.id)
+        XCTAssertTrue(try XCTUnwrap(cachedContent).contains("FINAL,DIRECT"))
+        let repeated = try await model.scanExistingLocalModules()
+        XCTAssertTrue(repeated.candidates.isEmpty)
     }
 
     func testImportRejectsFilePublishedAfterScan() throws {

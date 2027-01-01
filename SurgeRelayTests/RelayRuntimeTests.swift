@@ -4,39 +4,6 @@ import XCTest
 
 @MainActor
 final class RelayRuntimeTests: XCTestCase {
-    func testConversionToolAPIReturnsFileAndRespectsWorkspaceAndBusyAdmission() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let model = pendingSaveModel(root: root)
-        defer { model.persistenceFeedbackTask?.cancel() }
-        let script = "$done({body: 'native'});"
-        let body = try JSONSerialization.data(withJSONObject: ["kind": "script", "sourceText": script,
-            "outputName": "Native", "outputFormat": "quantumultX", "sourceFormat": "quantumultX"])
-        func request(_ workspace: String) -> WebHTTPRequest {
-            WebHTTPRequest(method: "POST", path: "/api/tools/convert", query: [:],
-                headers: ["x-relay-workspace": workspace], body: body, isLoopback: true)
-        }
-        let wrong = await WebManagementAPI.response(for: request(UUID().uuidString), model: model)
-        XCTAssertEqual(wrong.status, 412)
-        model.beginWork(.publishing)
-        let busy = await WebManagementAPI.response(for: request(model.workspaceID.uuidString), model: model)
-        XCTAssertEqual(busy.status, 409)
-        model.endWork(.publishing)
-        let generation = model.localChangeGeneration
-        let response = await WebManagementAPI.response(for: request(model.workspaceID.uuidString), model: model)
-        XCTAssertEqual(response.status, 200)
-        let result = try XCTUnwrap(JSONSerialization.jsonObject(with: response.body) as? [String: Any])
-        XCTAssertEqual(result["fileName"] as? String, "Native.js")
-        XCTAssertEqual(result["content"] as? String, script)
-        XCTAssertEqual(result["kind"] as? String, "script")
-        XCTAssertEqual(result["outputFormat"] as? String, "quantumultX")
-        XCTAssertFalse(model.isWorking)
-        XCTAssertEqual(model.localChangeGeneration, generation)
-        XCTAssertTrue(model.modules.isEmpty)
-        XCTAssertTrue(model.updateHistory.isEmpty)
-        XCTAssertNil(model.nativeToolResult)
-    }
-
     func testConversionToolCancellationReleasesHelperAndDrainsQueuedModuleSave() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -875,69 +842,6 @@ final class RelayRuntimeTests: XCTestCase {
         try await model.fileStore.removeComponent(id: module.id)
     }
 
-    func testWebPreviewETagRejectsStaleWriteAndTracksRestoredContent() async throws {
-        guard AppRuntimeOptions.isUIQAMode else { throw XCTSkip("Requires isolated QA configuration") }
-        let model = isolatedModel()
-        let module = RelayModule(name: "Conditional Draft", sourceURL: "https://test.invalid/conditional.sgmodule", outputFileName: "Conditional")
-        model.modules = [module]
-        try await model.fileStore.writeComponent("#!name=Conditional Draft\n[Rule]\nDOMAIN,original.example,DIRECT", id: module.id)
-        let path = "/api/modules/\(module.id)/preview"
-        let original = await WebManagementAPI.response(for: previewRequest("GET", path: path), model: model)
-        XCTAssertEqual(original.status, 200)
-        let originalETag = try XCTUnwrap(original.headers["ETag"])
-        XCTAssertEqual(originalETag, WebManagementAPI.previewETag(for: String(decoding: original.body, as: UTF8.self)))
-        let saved = await WebManagementAPI.response(
-            for: previewRequest("PUT", path: path, content: "[Rule]\nDOMAIN,first.example,DIRECT", etag: originalETag), model: model
-        )
-        XCTAssertEqual(saved.status, 200)
-        let latest = await WebManagementAPI.response(for: previewRequest("GET", path: path), model: model)
-        XCTAssertEqual(saved.headers["ETag"], latest.headers["ETag"])
-        XCTAssertNotEqual(saved.headers["ETag"], originalETag)
-        let stale = await WebManagementAPI.response(
-            for: previewRequest("PUT", path: path, content: "[Rule]\nDOMAIN,stale.example,DIRECT", etag: originalETag), model: model
-        )
-        XCTAssertEqual(stale.status, 412)
-        XCTAssertEqual(stale.reason, "Precondition Failed")
-        let retained = await WebManagementAPI.response(for: previewRequest("GET", path: path), model: model)
-        XCTAssertEqual(retained.body, latest.body)
-        XCTAssertFalse(model.isWorking)
-        let confirmed = await WebManagementAPI.response(
-            for: previewRequest("PUT", path: path, content: "[Rule]\nDOMAIN,confirmed.example,DIRECT", etag: saved.headers["ETag"]), model: model
-        )
-        XCTAssertEqual(confirmed.status, 200)
-        let restored = await WebManagementAPI.response(for: previewRequest("DELETE", path: path), model: model)
-        XCTAssertEqual(restored.status, 200)
-        let afterRestore = await WebManagementAPI.response(for: previewRequest("GET", path: path), model: model)
-        XCTAssertEqual(restored.headers["ETag"], afterRestore.headers["ETag"])
-        XCTAssertEqual(restored.body, afterRestore.body)
-        XCTAssertTrue(String(decoding: restored.body, as: UTF8.self).contains("original.example"))
-        try await model.fileStore.removeComponent(id: module.id)
-    }
-
-    func testConcurrentWebPreviewWritesCannotBothUseSameBaseVersion() async throws {
-        guard AppRuntimeOptions.isUIQAMode else { throw XCTSkip("Requires isolated QA configuration") }
-        let model = isolatedModel()
-        let module = RelayModule(name: "Concurrent Draft", sourceURL: "https://test.invalid/concurrent.sgmodule", outputFileName: "Concurrent")
-        model.modules = [module]
-        try await model.fileStore.writeComponent("#!name=Concurrent Draft\n[Rule]\nDOMAIN,original.example,DIRECT", id: module.id)
-        let path = "/api/modules/\(module.id)/preview"
-        let original = await WebManagementAPI.response(for: previewRequest("GET", path: path), model: model)
-        let etag = try XCTUnwrap(original.headers["ETag"])
-        let firstRequest = previewRequest("PUT", path: path, content: "[Rule]\nDOMAIN,first.example,DIRECT", etag: etag)
-        let secondRequest = previewRequest("PUT", path: path, content: "[Rule]\nDOMAIN,second.example,DIRECT", etag: etag)
-        let first = Task { @MainActor in await WebManagementAPI.response(for: firstRequest, model: model) }
-        let second = Task { @MainActor in await WebManagementAPI.response(for: secondRequest, model: model) }
-        let responses = await [first.value, second.value]
-        XCTAssertEqual(responses.filter { $0.status == 200 }.count, 1)
-        XCTAssertEqual(responses.filter { $0.status == 409 || $0.status == 412 }.count, 1)
-        let latest = await WebManagementAPI.response(for: previewRequest("GET", path: path), model: model)
-        let winner = try XCTUnwrap(responses.firstIndex { $0.status == 200 })
-        XCTAssertEqual(latest.headers["ETag"], responses[winner].headers["ETag"])
-        XCTAssertTrue(String(decoding: latest.body, as: UTF8.self).contains(winner == 0 ? "first.example" : "second.example"))
-        XCTAssertFalse(model.isWorking)
-        try await model.fileStore.removeComponent(id: module.id)
-    }
-
     func testSavingPreviewRejectsMetadataDeletionAndArgumentMutations() async throws {
         guard AppRuntimeOptions.isUIQAMode else { throw XCTSkip("Requires isolated QA configuration") }
         let model = isolatedModel()
@@ -963,26 +867,6 @@ final class RelayRuntimeTests: XCTestCase {
         XCTAssertEqual(model.workActivity.kind, .savingPreview)
         model.endWork(.savingPreview)
         try await model.fileStore.removeComponent(id: module.id)
-    }
-
-    func testWebMutationsReturnBusyDuringPreviewSaveBeforeChangingState() async throws {
-        guard AppRuntimeOptions.isUIQAMode else { throw XCTSkip("Requires isolated QA configuration") }
-        let model = isolatedModel()
-        let module = RelayModule(name: "Busy", sourceURL: "https://test.invalid/busy.sgmodule", outputFileName: "Busy")
-        model.modules = [module]
-        model.beginWork(.savingPreview)
-        defer { model.endWork(.savingPreview) }
-        let base = "/api/modules/\(module.id)"
-        for (method, path, expectedStatus) in [
-            ("PUT", base, 409), ("DELETE", base, 409),
-            ("PUT", base + "/arguments", 409), ("DELETE", base + "/arguments", 409),
-            ("POST", base + "/enabled", 404), ("POST", base + "/override-conflict", 409),
-            ("POST", "/api/modules", 409)
-        ] {
-            let response = await WebManagementAPI.response(for: previewRequest(method, path: path, content: "{}"), model: model)
-            XCTAssertEqual(response.status, expectedStatus, "\(method) \(path) must be rejected by route validation before model mutation")
-        }
-        XCTAssertEqual(model.modules, [module])
     }
 
     func testDeletedModuleCannotBeSavedOrRestoredFromStaleEditorReference() async throws {
@@ -1017,11 +901,6 @@ final class RelayRuntimeTests: XCTestCase {
         let actual = try await model.previewContent(for: model.modules[0])
         XCTAssertEqual(result.content, actual)
         try await model.fileStore.removeComponent(id: module.id)
-    }
-
-    private func previewRequest(_ method: String, path: String, content: String = "", etag: String? = nil) -> WebHTTPRequest {
-        WebHTTPRequest(method: method, path: path, query: [:], headers: etag.map { ["if-match": $0] } ?? [:],
-                       body: Data(content.utf8), isLoopback: true)
     }
 
     func testModuleMutationFlushPersistsLatestSnapshotBeforeReturning() async throws {

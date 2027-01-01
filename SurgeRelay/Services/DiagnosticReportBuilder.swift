@@ -10,10 +10,6 @@ struct DiagnosticReportBuildRequest: Sendable {
     var installation: InstallationDiagnosticSnapshot
     var credentials: CredentialDiagnosticSnapshot
     var localModuleRoot: LocalModuleRootDiagnosticSnapshot
-    var webServerState: WebServerRuntimeState
-    var webManagementURL: URL?
-    var webManagementAccessModeTitle: String
-    var webAccessTokenStorageStatus: CredentialStorageStatus
     var automaticPublishScheduledAt: Date?
     var automaticPublishRunsAt: Date?
     var latestGitHubPublish: GitHubPublishSnapshot?
@@ -42,13 +38,6 @@ enum DiagnosticReportBuilder {
             storageMode: storageModeDescription(settings: request.settings),
             localModuleRoot: request.localModuleRoot,
             githubRepository: "\(request.settings.github.owner)/\(request.settings.github.repository)",
-            webServerEnabled: request.settings.webServerEnabled,
-            webServerState: request.webServerState.diagnosticValue,
-            webServerPort: request.settings.webServerPort,
-            webServerAllowRemoteAccess: request.settings.webServerAllowRemoteAccess,
-            webServerAccessMode: request.webManagementAccessModeTitle,
-            webManagementURL: request.webManagementURL?.absoluteString,
-            webAccessTokenStorageStatus: request.webAccessTokenStorageStatus.title,
             automaticPublishScheduledAt: request.automaticPublishScheduledAt,
             automaticPublishRunsAt: request.automaticPublishRunsAt,
             latestGitHubPublish: request.latestGitHubPublish,

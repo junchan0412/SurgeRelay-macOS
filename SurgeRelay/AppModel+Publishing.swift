@@ -6,37 +6,37 @@ extension AppModel {
         guard !isWorking else { return }
         cancelAutomaticPublishSchedule()
         do {
-            let payload = try await webPublishPreview(WebPublishPreviewRequest(scope: "githubAll"), retainsForNativeUI: true)
+            let payload = try await preparePublishReview(PublishReviewScope(scope: "githubAll"))
             guard let preview = payload.previews.first else { throw RelayError.noFilesToPublish }
             if preview.requiresDeletionConfirmation || !preview.issues.isEmpty {
                 retainNativePublishPreview(payload)
             } else {
-                _ = try await confirmWebPublish(token: payload.token)
+                _ = try await confirmPublishReview(token: payload.token)
             }
         } catch { presentPublishReviewError(error) }
     }
 
     func publishModules(moduleIDs: Set<UUID>) async -> Bool {
-        await reviewSelectedPublish(WebPublishPreviewRequest(moduleIDs: moduleIDs))
+        await reviewSelectedPublish(PublishReviewScope(moduleIDs: moduleIDs))
     }
 
     func retrySelectedPublish() async {
         guard let attempt = selectedPublishAttempt, !attempt.retryDestinations.isEmpty else { return }
-        _ = await reviewSelectedPublish(WebPublishPreviewRequest(retryAttemptID: attempt.id))
+        _ = await reviewSelectedPublish(PublishReviewScope(retryAttemptID: attempt.id))
     }
 
-    private func reviewSelectedPublish(_ request: WebPublishPreviewRequest) async -> Bool {
+    private func reviewSelectedPublish(_ request: PublishReviewScope) async -> Bool {
         guard !isWorking else { return false }
         cancelAutomaticPublishSchedule()
         do {
-            let payload = try await webPublishPreview(request, retainsForNativeUI: true)
+            let payload = try await preparePublishReview(request)
             let issues = payload.previews.flatMap(\.issues)
             if !issues.isEmpty {
                 pendingSelectedPublishLintReview = SelectedPublishLintReview(reviewToken: payload.token,
                     moduleIDs: payload.moduleIDs, issues: issues)
                 return false
             }
-            return try await confirmWebPublish(token: payload.token).ok
+            return try await confirmPublishReview(token: payload.token).ok
         } catch {
             presentPublishReviewError(error)
             return false
@@ -46,11 +46,11 @@ extension AppModel {
     func confirmSelectedPublishReview(_ review: SelectedPublishLintReview) async {
         guard !isWorking else { return }
         pendingSelectedPublishLintReview = nil
-        do { _ = try await confirmWebPublish(token: review.reviewToken) }
+        do { _ = try await confirmPublishReview(token: review.reviewToken) }
         catch { presentPublishReviewError(error) }
     }
 
-    func retainNativePublishPreview(_ payload: WebPublishPreviewPayload) {
+    func retainNativePublishPreview(_ payload: PublishReviewPayload) {
         guard var preview = payload.previews.first else { return }
         preview.reviewToken = payload.token
         pendingPublishPreview = preview
@@ -73,7 +73,7 @@ extension AppModel {
     }
 
     func runSelectedPublish(
-        _ attempt: SelectedPublishAttempt, destinations: Set<PublishDestination>, reviewed: WebPublishTicket? = nil
+        _ attempt: SelectedPublishAttempt, destinations: Set<PublishDestination>, reviewed: PublishReviewTicket? = nil
     ) async -> Bool {
         cancelAutomaticPublishSchedule()
         beginWork(.publishing)
@@ -161,7 +161,7 @@ extension AppModel {
     func previewPublish() async {
         guard !isWorking else { return }
         cancelAutomaticPublishSchedule()
-        do { retainNativePublishPreview(try await webPublishPreview(WebPublishPreviewRequest(scope: "githubAll"), retainsForNativeUI: true)) }
+        do { retainNativePublishPreview(try await preparePublishReview(PublishReviewScope(scope: "githubAll"))) }
         catch { presentPublishReviewError(error) }
     }
 
@@ -174,7 +174,7 @@ extension AppModel {
                 return
             }
             pendingPublishPreview = nil
-            do { _ = try await confirmWebPublish(token: token) }
+            do { _ = try await confirmPublishReview(token: token) }
             catch { presentPublishReviewError(error) }
             return
         }

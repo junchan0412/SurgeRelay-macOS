@@ -3,6 +3,25 @@
     <channel>
         <title>Surge Relay</title>
         <item>
+            <title>3.9.0</title>
+            <pubDate>Fri, 01 Jan 2027 20:43:01 +0800</pubDate>
+            <link>https://github.com/junchan0412/SurgeRelay-macOS/releases/tag/v3.9.0</link>
+            <sparkle:version>129</sparkle:version>
+            <sparkle:shortVersionString>3.9.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# Surge Relay 3.9.0
+
+
+- 修复 iCloud 中带 Surge Relay 管理标记的模块被另一台 Mac 扫描时误跳过的问题。跨设备扫描可识别原路径上的合法输出并恢复登记，不改写物理文件；按来源、客户端与输出路径去重。
+- 新增可选跨设备模块清单同步。设备各写自己的快照，工作区隔离；逻辑时钟、设备因果版本和删除墓碑用于离线合并，冲突在原生差异页显示。参数覆盖、凭据和缓存不进入共享清单。
+- 新增同步状态与只读差异预览；扫描结果增加来源说明、原因分组/搜索和首屏摘要，统一扫描入口并澄清“有本地副本”计数口径。
+- 新增来源健康检查，区分 404、410、限流与网络错误，并提供检查来源、替换地址或保留缓存并暂停自动更新的恢复操作。
+- 移除低使用率 Web 管理服务、认证令牌、前端资源及专属回归工具；保留 macOS 原生工作台、菜单栏和发布预览安全流程。
+- 更新安全边界与开发说明，并清理 Xcode 工程中的旧 Web 条目。
+]]></description>
+            <enclosure url="https://github.com/junchan0412/SurgeRelay-macOS/releases/download/v3.9.0/Surge-Relay-3.9.0.app.zip" length="12251017" type="application/zip" sparkle:edSignature="bPsxQuK09xWD8U0EjIc5roG2b+SsIoLABFG0vb55wA0eYi58FUkJKcdbTySOp3lJDzIxtr+EStOUWd4vjsmNAA=="/>
+        </item>
+        <item>
             <title>3.8.4</title>
             <pubDate>Mon, 28 Dec 2026 03:23:50 +0800</pubDate>
             <link>https://github.com/junchan0412/SurgeRelay-macOS/releases/tag/v3.8.4</link>

@@ -95,13 +95,10 @@ struct CredentialDiagnosticSnapshot: Codable, Equatable, Sendable {
     var probeCheckedAt: Date?
     var githubTokenAccount: String
     var githubTokenStatus: String
-    var webAccessTokenAccount: String
-    var webAccessTokenStatus: String
     var note: String
 
     static func current(
         githubTokenStatus: CredentialStorageStatus,
-        webAccessTokenStatus: CredentialStorageStatus,
         credentialProbe: LocalCredentialProbeSnapshot = .notChecked,
         storageDirectory: URL? = nil
     ) -> CredentialDiagnosticSnapshot {
@@ -114,9 +111,7 @@ struct CredentialDiagnosticSnapshot: Codable, Equatable, Sendable {
             probeCheckedAt: credentialProbe.checkedAt,
             githubTokenAccount: LocalCredentialStore.githubTokenAccount,
             githubTokenStatus: githubTokenStatus.title,
-            webAccessTokenAccount: LocalCredentialStore.webAccessTokenAccount,
-            webAccessTokenStatus: webAccessTokenStatus.title,
-            note: "Surge Relay 使用配置目录中的本地加密文件保存 GitHub Token 和 Web 管理访问令牌，不依赖系统钥匙串，无开发者账户签名也可正常保存；主动检查会写入并立即删除临时诊断项，诊断报告不会导出密钥或令牌内容。"
+            note: "Surge Relay 使用配置目录中的本地加密文件保存 GitHub Token，不依赖系统钥匙串；诊断报告不会导出密钥或令牌内容。"
         )
     }
 }

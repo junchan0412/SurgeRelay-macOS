@@ -9,8 +9,6 @@ final class DiagnosticReportTests: XCTestCase {
         settings.publishToGitHub = true
         settings.github.owner = "someone"
         settings.github.repository = "relay"
-        settings.webServerEnabled = true
-        settings.webServerPort = 8787
 
         var upstreamState = ScriptHubUpstreamState()
         upstreamState.revision = "abcdef123456"
@@ -43,7 +41,6 @@ final class DiagnosticReportTests: XCTestCase {
             ),
             credentials: CredentialDiagnosticSnapshot.current(
                 githubTokenStatus: .encrypted,
-                webAccessTokenStatus: .memoryOnly,
                 credentialProbe: .notChecked
             ),
             localModuleRoot: LocalModuleRootDiagnosticSnapshot(
@@ -56,10 +53,6 @@ final class DiagnosticReportTests: XCTestCase {
                 status: "目录可用",
                 error: nil
             ),
-            webServerState: .running,
-            webManagementURL: URL(string: "http://127.0.0.1:8787/"),
-            webManagementAccessModeTitle: "仅本机",
-            webAccessTokenStorageStatus: .memoryOnly,
             automaticPublishScheduledAt: nil,
             automaticPublishRunsAt: nil,
             latestGitHubPublish: nil,
@@ -80,9 +73,6 @@ final class DiagnosticReportTests: XCTestCase {
         XCTAssertEqual(report.storageMode, "Local + GitHub")
         XCTAssertEqual(report.githubRepository, "someone/relay")
         XCTAssertEqual(report.engineRevision, "abcdef123456")
-        XCTAssertEqual(report.webServerState, "running")
-        XCTAssertEqual(report.webManagementURL, "http://127.0.0.1:8787/")
-        XCTAssertEqual(report.webAccessTokenStorageStatus, "本地加密存储不可用，仅本次运行有效")
         XCTAssertEqual(report.activeWorkKind, "publishing")
         XCTAssertEqual(report.activeWorkTitle, "GitHub 发布")
         XCTAssertEqual(report.activeWorkStatus, "正在提交 GitHub 发布")

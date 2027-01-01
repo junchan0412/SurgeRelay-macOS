@@ -9,7 +9,6 @@ extension AppModel {
     func credentialDiagnostics() -> CredentialDiagnosticSnapshot {
         CredentialDiagnosticSnapshot.current(
             githubTokenStatus: githubTokenStorageStatus,
-            webAccessTokenStatus: webAccessTokenStorageStatus,
             credentialProbe: credentialProbe,
             storageDirectory: configurationStorageDirectory
         )
@@ -53,10 +52,6 @@ extension AppModel {
             installation: installationDiagnostics(),
             credentials: credentialDiagnostics(),
             localModuleRoot: localModuleRootDiagnostics(),
-            webServerState: webServerState,
-            webManagementURL: webManagementDisplayURL,
-            webManagementAccessModeTitle: webManagementAccessModeTitle,
-            webAccessTokenStorageStatus: webAccessTokenStorageStatus,
             automaticPublishScheduledAt: automaticPublishScheduledAt,
             automaticPublishRunsAt: automaticPublishRunsAt,
             latestGitHubPublish: latestGitHubPublish,

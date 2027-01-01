@@ -167,12 +167,11 @@ struct AppSettings: Codable, Equatable, Sendable {
     var localPublishedRootDirectory: String?
     var localPublishedFilePaths: [String] = []
     var localStorageByClient: [String: ClientLocalStorage] = [:]
+    var syncModuleRegistryAcrossDevices = false
+    var checksSourceHealthAutomatically = false
     var githubPublishedRepositoryKey: String?
     var githubPublishedFilePaths: [String] = []
     var customModuleOutputFolders: [String] = []
-    var webServerEnabled = false
-    var webServerPort = 8787
-    var webServerAllowRemoteAccess = false
     var appearancePreference: AppearancePreference = .system
 
     init() {}
@@ -207,12 +206,11 @@ struct AppSettings: Codable, Equatable, Sendable {
         localPublishedRootDirectory = try container.decodeIfPresent(String.self, forKey: .localPublishedRootDirectory)
         localPublishedFilePaths = try container.decodeIfPresent([String].self, forKey: .localPublishedFilePaths) ?? []
         localStorageByClient = try container.decodeIfPresent([String: ClientLocalStorage].self, forKey: .localStorageByClient) ?? [:]
+        syncModuleRegistryAcrossDevices = try container.decodeIfPresent(Bool.self, forKey: .syncModuleRegistryAcrossDevices) ?? false
+        checksSourceHealthAutomatically = try container.decodeIfPresent(Bool.self, forKey: .checksSourceHealthAutomatically) ?? false
         githubPublishedRepositoryKey = try container.decodeIfPresent(String.self, forKey: .githubPublishedRepositoryKey)
         githubPublishedFilePaths = try container.decodeIfPresent([String].self, forKey: .githubPublishedFilePaths) ?? []
         customModuleOutputFolders = try container.decodeIfPresent([String].self, forKey: .customModuleOutputFolders) ?? []
-        webServerEnabled = try container.decodeIfPresent(Bool.self, forKey: .webServerEnabled) ?? false
-        webServerPort = try container.decodeIfPresent(Int.self, forKey: .webServerPort) ?? 8787
-        webServerAllowRemoteAccess = try container.decodeIfPresent(Bool.self, forKey: .webServerAllowRemoteAccess) ?? false
         appearancePreference = try container.decodeIfPresent(AppearancePreference.self, forKey: .appearancePreference) ?? .system
     }
 

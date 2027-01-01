@@ -25,7 +25,8 @@ struct ModuleDetailView: View {
                 DiagnosticsSection(
                     module: module,
                     onOpenPreview: onOpenPreview,
-                    loadSyncComparison: loadSyncComparison
+                    loadSyncComparison: loadSyncComparison,
+                    onEdit: onEdit
                 )
                 PublishingSection(
                     module: module,

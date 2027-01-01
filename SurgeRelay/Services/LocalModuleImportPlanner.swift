@@ -126,12 +126,24 @@ enum LocalModuleImportPlanner {
     }
 
     static func scanStatus(for report: LocalModuleScanReport) -> String {
+        let reasonCounts = report.skippedFiles.reduce(into: [String: Int]()) { counts, item in
+            counts[item.reason, default: 0] += 1
+        }
+        let skippedSummary = reasonCounts
+            .sorted {
+                if $0.value != $1.value { return $0.value > $1.value }
+                return $0.key.localizedStandardCompare($1.key) == .orderedAscending
+            }
+            .prefix(3)
+            .map { "\($0.key) \($0.value)" }
+            .joined(separator: "；")
+        let skippedDetail = skippedSummary.isEmpty ? "" : "（\(skippedSummary)\(reasonCounts.count > 3 ? "；…" : "")）"
         if report.candidates.isEmpty {
             return report.skippedFiles.isEmpty
                 ? "未发现可导入的新本地模块"
-                : "未发现可导入的新本地模块；已跳过 \(report.skippedFiles.count) 个文件"
+                : "未发现可导入的新本地模块；已跳过 \(report.skippedFiles.count) 个文件\(skippedDetail)"
         }
-        let skippedSuffix = report.skippedFiles.isEmpty ? "" : "，跳过 \(report.skippedFiles.count) 个文件"
+        let skippedSuffix = report.skippedFiles.isEmpty ? "" : "，跳过 \(report.skippedFiles.count) 个文件\(skippedDetail)"
         return "发现 \(report.candidates.count) 个可导入本地模块\(skippedSuffix)"
     }
 

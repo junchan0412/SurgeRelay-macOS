@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   regression:
-    name: Swift and Web regression
+    name: Swift native regression
     runs-on: macos-15
     timeout-minutes: 30
 
@@ -28,7 +28,7 @@ jobs:
           mkdir -p build/qa
           { sw_vers; xcodebuild -version; node --version; python3 --version; } | tee build/qa/environment.log
 
-      - name: Check release configuration and Web resources
+      - name: Check release configuration and native-only resources
         run: ./script/check_release_configuration.sh 2>&1 | tee build/qa/preflight.log
 
       - name: Check isolated native QA fixture

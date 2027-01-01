@@ -58,6 +58,7 @@ struct ModuleDetailPaneView: View {
             } else {
                 WorkspaceOverviewView(
                     addModule: addModule,
+                    editModule: editModule,
                     scanLocalModules: scanLocalModules,
                     filterModules: filterModules
                 )

@@ -47,7 +47,6 @@ final class WorkspaceTests: XCTestCase {
         let moduleID = UUID()
         try writeState(context, moduleName: "Preserved", id: moduleID)
         try LocalCredentialStore.saveGitHubToken("workspace-token", directory: context.configurationDirectory)
-        try LocalCredentialStore.saveWebAccessToken("workspace-web", directory: context.configurationDirectory)
         let store = WorkspaceStore(registryURL: root.appending(path: "registry.json"))
         try store.save(WorkspaceRegistry(activeID: context.id, workspaces: [WorkspaceDescriptor(context: context)]))
         let controller = WorkspaceController(store: store, defaultContext: context, startsServices: false)
@@ -94,7 +93,6 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(active.pendingModuleSaves.first?.errorMessage, "Review")
         XCTAssertEqual(active.settings.localModuleDirectory, originalRoot)
         XCTAssertEqual(active.ensureGitHubTokenLoaded(), "workspace-token")
-        XCTAssertEqual(active.ensureWebAccessTokenForEditing(), "workspace-web")
         let restoredContent = try await active.fileStore.readComponent(id: moduleID)
         XCTAssertEqual(restoredContent, content)
         let assets = try await active.fileStore.generatedAssetFiles(for: [moduleID])
@@ -251,8 +249,6 @@ final class WorkspaceTests: XCTestCase {
         try write([id: ModulePreviewDraft(text: "B draft", savedText: "B base")], to: b.configurationDirectory.appending(path: "preview-drafts.json"))
         try LocalCredentialStore.saveGitHubToken("A-secret", directory: a.configurationDirectory)
         try LocalCredentialStore.saveGitHubToken("B-secret", directory: b.configurationDirectory)
-        try LocalCredentialStore.saveWebAccessToken("A-web", directory: a.configurationDirectory)
-        try LocalCredentialStore.saveWebAccessToken("B-web", directory: b.configurationDirectory)
         let store = WorkspaceStore(registryURL: root.appending(path: "registry.json"))
         try store.save(WorkspaceRegistry(activeID: a.id, workspaces: [WorkspaceDescriptor(context: a), WorkspaceDescriptor(context: b)]))
         let controller = WorkspaceController(store: store, defaultContext: a, startsServices: false)
@@ -269,15 +265,12 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(active.modules.first?.name, "B module")
         XCTAssertEqual(active.modulePreviewDrafts[id]?.text, "B draft")
         XCTAssertEqual(active.ensureGitHubTokenLoaded(), "B-secret")
-        XCTAssertEqual(active.ensureWebAccessTokenForEditing(), "B-web")
         let activeContent = try await active.fileStore.readComponent(id: id)
         XCTAssertTrue(activeContent.contains("b.example"))
         let versions = try await active.fileStore.moduleVersions(id: id)
         XCTAssertEqual(versions.count, 1)
         let version = try await active.fileStore.readModuleVersion(id: id, versionID: versions[0].id)
         XCTAssertTrue(version.content.contains("b.example"))
-        XCTAssertFalse(active.settings.webServerEnabled)
-        XCTAssertEqual(active.webServerState, .stopped)
         XCTAssertFalse(old.workspaceIsActive)
         XCTAssertTrue(old.githubToken.isEmpty)
         XCTAssertEqual(try LocalCredentialStore.loadGitHubToken(directory: a.configurationDirectory), "A-secret")
@@ -407,7 +400,6 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertTrue(model.modules.isEmpty)
         XCTAssertTrue(model.modulePreviewDrafts.isEmpty)
         XCTAssertTrue(model.moduleTemplates.isEmpty)
-        XCTAssertFalse(model.settings.webServerEnabled)
         XCTAssertFalse(model.settings.publishToGitHub)
         XCTAssertTrue(model.settings.publishToLocal)
         XCTAssertTrue(model.githubToken.isEmpty)
@@ -504,7 +496,6 @@ final class WorkspaceTests: XCTestCase {
         settings.publishToGitHub = false
         settings.automaticallyPublish = false
         settings.automaticallyUpdateOnLaunch = false
-        settings.webServerEnabled = false
         try write(settings, to: context.configurationDirectory.appending(path: "settings.json"))
         try write([RelayModule(id: id, name: moduleName, sourceURL: "https://test.invalid/\(moduleName.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)!).sgmodule", outputFileName: moduleName)],
                   to: context.configurationDirectory.appending(path: "modules.json"))

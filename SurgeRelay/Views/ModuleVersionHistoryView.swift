@@ -198,7 +198,7 @@ struct ModuleVersionHistoryView: View {
     private func preparePublish() async {
         model.cancelAutomaticPublishSchedule()
         do {
-            let payload = try await model.webPublishPreview(WebPublishPreviewRequest(moduleIDs: [moduleID]), retainsForNativeUI: true)
+            let payload = try await model.preparePublishReview(PublishReviewScope(moduleIDs: [moduleID]))
             let issues = payload.previews.flatMap(\.issues)
             if issues.isEmpty {
                 await confirmPublish(token: payload.token)
@@ -212,7 +212,7 @@ struct ModuleVersionHistoryView: View {
 
     private func confirmPublish(token: UUID) async {
         do {
-            let result = try await model.confirmWebPublish(token: token)
+            let result = try await model.confirmPublishReview(token: token)
             if result.attempt?.results.contains(where: { $0.status == .failed }) == true || (!result.ok && result.attempt == nil) {
                 errorMessage = result.message
             }

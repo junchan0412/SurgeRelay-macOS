@@ -121,6 +121,13 @@ extension AppModel {
         }
         saveSettings()
         refreshLocalSourceWatching()
+        if format == .surge {
+            refreshSharedModuleRegistryWatching()
+            sharedModuleRegistryBaseline = Dictionary(uniqueKeysWithValues: modules.compactMap { module in
+                SharedModuleMetadata(module: module, rootDirectoryPath: directory).map { (module.id, $0) }
+            })
+            scheduleSharedModuleRegistrySync()
+        }
         Task { await refreshModuleOutputFolders(force: true, outputFormat: format) }
         if settings.isLocalPublishingEnabled(for: format) {
             let ids = Set(modules.filter { $0.outputFormat == format }.map(\.id))

@@ -60,8 +60,8 @@ final class SurgeRelayUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["存储位置"].waitForExistence(timeout: 3))
         selectSettingsPage("credentials", title: "凭据", in: app)
         XCTAssertTrue(app.staticTexts["GitHub Token"].waitForExistence(timeout: 3))
-        selectSettingsPage("webManagement", title: "Web 管理", in: app)
-        XCTAssertTrue(app.staticTexts["Web 管理"].waitForExistence(timeout: 3))
+        selectSettingsPage("sharedModules", title: "跨设备模块", in: app)
+        XCTAssertTrue(app.staticTexts["跨设备模块清单"].waitForExistence(timeout: 3))
         app.buttons["settings.done"].click()
 
         let addButton = app.buttons["modules.add"]
@@ -386,7 +386,8 @@ final class SurgeRelayUITests: XCTestCase {
             "refreshIntervalMinutes": 0,
             "automaticallyUpdateOnLaunch": false, "automaticallyUpdateScriptHub": false,
             "automaticallyPublish": false, "watchesLocalModuleChanges": false, "launchAtLogin": false,
-            "publishToLocal": false, "publishToGitHub": false, "webServerEnabled": false,
+            "publishToLocal": false, "publishToGitHub": false, "syncModuleRegistryAcrossDevices": false,
+            "checksSourceHealthAutomatically": false,
             "github": ["owner": "", "repository": "", "branch": "main", "directory": "modules"], "githubToken": ""
         ], to: configuration.appending(path: "settings.json"))
         try writeJSON([Any](), to: configuration.appending(path: "update-history.json"))

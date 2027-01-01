@@ -64,7 +64,7 @@ final class AppSettingsTests: XCTestCase {
             let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
             XCTAssertFalse(settings.publishToLocal)
             XCTAssertFalse(settings.publishToGitHub)
-            XCTAssertFalse(settings.webServerEnabled)
+            XCTAssertFalse(settings.syncModuleRegistryAcrossDevices)
             let restored = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
             XCTAssertFalse(restored.publishToLocal)
             XCTAssertFalse(restored.publishToGitHub)

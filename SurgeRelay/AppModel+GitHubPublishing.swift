@@ -46,7 +46,7 @@ extension AppModel {
         return preview
     }
 
-    func publishAllInternal(allowDeleting: Bool = true, reviewed: WebPublishTicket? = nil) async throws -> PublishReport {
+    func publishAllInternal(allowDeleting: Bool = true, reviewed: PublishReviewTicket? = nil) async throws -> PublishReport {
         let preparation: GitHubPublishPreparation
         if let reviewed, let files = reviewed.files[.gitHub], let pathPlan = reviewed.pathPlan {
             preparation = GitHubPublishPreparation(token: try await githubPublishTokenAndRefreshRepositoryPrivacy(), files: files, pathPlan: pathPlan)
@@ -114,7 +114,7 @@ extension AppModel {
         )
     }
 
-    func publishSelectedModulesInternal(moduleIDs: Set<UUID>, reviewed: WebPublishTicket? = nil) async throws -> PublishReport {
+    func publishSelectedModulesInternal(moduleIDs: Set<UUID>, reviewed: PublishReviewTicket? = nil) async throws -> PublishReport {
         try checkCurrentWorkCancellation()
         try Task.checkCancellation()
         let plan = PublishCoordinator.selectedPlan(

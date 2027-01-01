@@ -17,6 +17,9 @@ enum PersistenceStore {
         "preview-drafts.json",
         "module-templates.json",
         "pending-module-saves.json",
+        "shared-registry-baseline.json",
+        "shared-registry-revisions.json",
+        "source-health.json",
         "credentials.encrypted",
         "credentials.key"
     ]
@@ -147,6 +150,18 @@ enum PersistenceStore {
 
     static func loadModuleTemplates(in directory: URL? = nil) -> [ModuleTemplate] {
         decodeFile(at: (directory ?? configurationDirectoryURL).appending(path: "module-templates.json")) ?? []
+    }
+
+    static func loadSharedRegistryBaseline(in directory: URL) -> [UUID: SharedModuleMetadata]? {
+        decodeFile(at: directory.appending(path: "shared-registry-baseline.json"))
+    }
+
+    static func loadSourceHealth(in directory: URL) -> [SourceHealthSnapshot] {
+        decodeFile(at: directory.appending(path: "source-health.json")) ?? []
+    }
+
+    static func loadSharedRegistryRevisions(in directory: URL) -> [UUID: [String: UInt64]] {
+        decodeFile(at: directory.appending(path: "shared-registry-revisions.json")) ?? [:]
     }
 
     static func loadPendingModuleSaves(in directory: URL) -> [PendingModuleSave] {

@@ -16,20 +16,29 @@ There is currently no migration schedule for Apple Developer ID signing or
 notarization. Fixed self-signed signing plus Sparkle EdDSA remains the supported
 distribution path until a separately planned migration is ready.
 
-## Web Management
+## Native-only Management
 
-The Web Management server is disabled by default and listens on loopback unless
-remote access is explicitly enabled.
+Web management, its TCP listener, authentication and browser resources have been
+removed. The application does not expose a management HTTP API.
 
-- Requests larger than 4 MB are rejected.
-- Invalid, negative, or oversized `Content-Length` values are rejected with
-  `400 Bad Request`.
-- Unsafe methods require same-origin `Origin` or `Referer`.
-- Non-browser clients can use `Authorization: Bearer <token>`.
-- Browser sessions use an `HttpOnly` `SameSite=Strict` cookie after the token
-  bootstrap request.
-- The browser frontend does not persist the raw access token in
-  `sessionStorage`.
+## Shared Module Registry
+
+Cross-device module registry synchronization is opt-in. Each device writes only
+its own snapshot under the user-selected module root; workspaces have separate
+registry directories. Snapshots contain module metadata and source URLs, which
+may themselves include private information. Do not share the registry directory
+publicly. Argument overrides, credentials, runtime errors and caches are excluded.
+
+Logical clocks order changes, per-module device version vectors identify offline
+conflicts, and the device ID resolves ties. Deleted registrations have tombstones;
+registry merges never delete physical source/output files. Missing iCloud files,
+unsupported schemas, unsafe paths and unresolved file conflicts stop merging.
+Each snapshot is limited to 4 MB and 20,000 records/tombstones. Only the current
+device snapshot may be written, with NSFileCoordinator and atomic replacement.
+
+Source health checks use HEAD, or a bounded Range GET when HEAD is unsupported.
+They report reachability and cache availability without converting or publishing
+modules, and respect known Retry-After deadlines.
 
 ## Script-Hub Engine Supply Chain
 

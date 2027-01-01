@@ -119,18 +119,18 @@ final class ClientStorageRoutingTests: XCTestCase {
         model.modules = [module("Surge", format: .surge), module("Loon", format: .loon)]
         for item in model.modules { try await model.fileStore.writeComponent(content(for: item.outputFormat), id: item.id) }
         let ids = Set(model.modules.map(\.id))
-        let preview = try await model.webPublishPreview(WebPublishPreviewRequest(moduleIDs: ids))
+        let preview = try await model.preparePublishReview(PublishReviewScope(moduleIDs: ids))
         XCTAssertEqual(Set(preview.previews.map(\.targetDescription)), [root.appending(path: "Surge").path, root.appending(path: "Loon").path])
-        let published = try await model.confirmWebPublish(token: preview.token)
+        let published = try await model.confirmPublishReview(token: preview.token)
         XCTAssertTrue(published.ok)
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appending(path: "Surge/Surge.sgmodule").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appending(path: "Loon/Loon.plugin").path))
-        let stale = try await model.webPublishPreview(WebPublishPreviewRequest(moduleIDs: ids))
+        let stale = try await model.preparePublishReview(PublishReviewScope(moduleIDs: ids))
         var storage = model.settings.localStorage(for: .loon)
         storage.directory = root.appending(path: "Changed").path
         model.settings.setLocalStorage(storage, for: .loon)
         do {
-            _ = try await model.confirmWebPublish(token: stale.token)
+            _ = try await model.confirmPublishReview(token: stale.token)
             XCTFail("A review for the old client directory must expire")
         } catch { XCTAssertEqual(error as? PreviewContentSaveError, .changed) }
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appending(path: "Changed/Loon.plugin").path))

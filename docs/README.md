@@ -4,6 +4,7 @@
 
 ## 当前维护文档
 
+- [跨设备模块与原生体验记录](PRODUCT_EXPERIENCE_REVIEW.md)
 - [GitHub / Cloudflare 发布指南](GitHub-Cloudflare-Guide.md)
 - [发布安全与兼容策略](RELEASE_HARDENING.md)
 - [上游同步边界](UPSTREAM_SYNC.md)

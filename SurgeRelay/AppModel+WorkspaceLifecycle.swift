@@ -18,6 +18,9 @@ extension AppModel {
         let pendingScheduler = schedulerTask
         let pendingWatcher = localSourceWatcherTask
         let pendingLocalSync = localSourceSyncTask
+        let pendingSharedSync = sharedModuleRegistrySyncTask
+        let pendingSharedWatcher = sharedModuleRegistryWatcherTask
+        let pendingHealth = sourceHealthSchedulerTask
         let pendingSaves = pendingModuleSaveTask
         isWorkspaceTransitioning = true
         if workActivity.isActive { _ = cancelCurrentWork() }
@@ -30,10 +33,10 @@ extension AppModel {
         automaticPublishTask?.cancel()
         startupTask?.cancel()
         stopLocalSourceWatching()
+        stopSharedModuleRegistryWatching()
+        sourceHealthSchedulerTask?.cancel()
         networkPathMonitor.onBecameReachable = nil
-        webServer.stop()
-        webServerState = .stopped
-        webActionTickets.removeAll()
+        publishReviewTickets.removeAll()
         pendingPublishPreview = nil
         pendingSelectedPublishLintReview = nil
         stageProgressTask?.cancel()
@@ -51,6 +54,9 @@ extension AppModel {
             await pendingScheduler?.value
             await pendingWatcher?.value
             await pendingLocalSync?.value
+            await pendingSharedSync?.value
+            await pendingSharedWatcher?.value
+            await pendingHealth?.value
             await pendingSaves?.value
             completion.finished = true
         }
@@ -86,7 +92,6 @@ extension AppModel {
         workActivity = .idle
         isWorking = true
         githubToken = ""
-        webAccessToken = ""
     }
 
     func resumeAfterWorkspaceSwitchFailure() {
@@ -95,10 +100,12 @@ extension AppModel {
         else if !workActivity.isActive { isWorking = false; workCancellationRequested = false }
         schedulePendingModuleSaves()
         guard hasStarted, !AppRuntimeOptions.isUIQAMode else { return }
-        applyWebServerSettings(persist: false)
         startNetworkRecoveryMonitor()
         restartScheduler()
         refreshLocalSourceWatching()
+        refreshSharedModuleRegistryWatching()
+        scheduleSharedModuleRegistrySync()
+        restartSourceHealthScheduler()
     }
 }
 

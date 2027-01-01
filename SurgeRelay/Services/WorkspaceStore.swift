@@ -54,7 +54,6 @@ struct WorkspaceStore: Sendable {
         settings.automaticallyPublish = false
         settings.automaticallyUpdateOnLaunch = false
         settings.automaticallyUpdateScriptHub = false
-        settings.webServerEnabled = false
         settings.githubToken = ""
         settings.github.owner = ""
         settings.github.repository = ""

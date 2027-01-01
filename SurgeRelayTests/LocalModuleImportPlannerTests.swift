@@ -154,11 +154,11 @@ final class LocalModuleImportPlannerTests: XCTestCase {
         )
         XCTAssertEqual(
             LocalModuleImportPlanner.scanStatus(for: skippedOnlyReport),
-            "未发现可导入的新本地模块；已跳过 1 个文件"
+            "未发现可导入的新本地模块；已跳过 1 个文件（这是当前总模块文件 1）"
         )
         XCTAssertEqual(
             LocalModuleImportPlanner.scanStatus(for: candidateReport),
-            "发现 1 个可导入本地模块，跳过 1 个文件"
+            "发现 1 个可导入本地模块，跳过 1 个文件（这是当前总模块文件 1）"
         )
         XCTAssertEqual(
             LocalModuleImportPlanner.importStatus(importedCount: 2, failureCount: 0),

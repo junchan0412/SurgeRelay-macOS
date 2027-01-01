@@ -7,6 +7,8 @@ struct LocalModuleImportPreviewView: View {
     @Binding var selectedCandidateIDs: Set<String>
     @State private var candidates: [LocalModuleScanCandidate]
     @State private var skippedFiles: [LocalModuleScanSkippedFile]
+    @State private var skippedSearchText = ""
+    @State private var skippedReason = "全部"
     @State private var isImporting = false
     @State private var isRefreshing = false
     @State private var refreshError: String?
@@ -48,11 +50,16 @@ struct LocalModuleImportPreviewView: View {
         candidates.filter { $0.initialSource.isRemote }.count
     }
 
+    private var managedOutputCandidateCount: Int {
+        candidates.filter(\.wasManagedPublishedOutput).count
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             SheetHeader(
                 "导入本地模块",
-                subtitle: refreshError ?? "发现 \(candidates.count) 个可导入文件，跳过 \(skippedFiles.count) 个文件；已有本地文件位置保持不变。",
+                subtitle: refreshError ?? LocalModuleImportPlanner.scanStatus(
+                    for: LocalModuleScanReport(candidates: candidates, skippedFiles: skippedFiles)),
                 systemImage: "folder.badge.plus"
             ) {
                 Button(isRefreshing ? "刷新中…" : "刷新") {
@@ -147,6 +154,9 @@ struct LocalModuleImportPreviewView: View {
             if remoteCandidateCount > 0 {
                 MetadataPill("\(remoteCandidateCount) 个远程", systemImage: "globe")
             }
+            if managedOutputCandidateCount > 0 {
+                MetadataPill("\(managedOutputCandidateCount) 个 Relay 输出", systemImage: "arrow.triangle.2.circlepath")
+            }
             MetadataPill("\(selectedCandidates.count) 个已选", systemImage: "checkmark.circle", tint: Design.Palette.success)
             if !skippedFiles.isEmpty {
                 MetadataPill("\(skippedFiles.count) 个跳过", systemImage: "exclamationmark.triangle", tint: Design.Palette.warning)
@@ -164,23 +174,40 @@ struct LocalModuleImportPreviewView: View {
     private var skippedFilesSection: some View {
         DetailInfoSection("已跳过（\(skippedFiles.count)）") {
             DisclosureGroup("查看跳过原因") {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(skippedFiles) { file in
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: "minus.circle")
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(file.relativePath)
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .textSelection(.enabled)
-                                Text(file.reason)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .textSelection(.enabled)
-                            }
+                VStack(alignment: .leading, spacing: 10) {
+                    TextField("搜索文件路径或原因", text: $skippedSearchText)
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("local-import.skipped-search")
+                    Picker("跳过原因", selection: $skippedReason) {
+                        Text("全部").tag("全部")
+                        ForEach(Set(skippedFiles.map(\.reason)).sorted(), id: \.self) { reason in
+                            Text(reason).tag(reason)
                         }
-                        .padding(.vertical, 3)
+                    }.controlSize(.small)
+                    if filteredSkippedFiles.isEmpty {
+                        Text("没有匹配的跳过项")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(skippedReasonGroups) { group in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("\(group.reason) · \(group.files.count)")
+                                    .font(.system(size: 11, weight: .semibold))
+                                ForEach(group.files) { file in
+                                    HStack(alignment: .top, spacing: 8) {
+                                        Image(systemName: "minus.circle")
+                                            .font(.system(size: 11))
+                                            .foregroundStyle(.secondary)
+                                        Text(file.relativePath)
+                                            .font(.system(size: 11, design: .monospaced))
+                                            .textSelection(.enabled)
+                                    }
+                                    .padding(.vertical, 2)
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
                     }
                 }
                 .padding(.top, 6)
@@ -252,6 +279,15 @@ struct LocalModuleImportPreviewView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
+                if candidate.wasManagedPublishedOutput {
+                    Label(candidate.scriptHubSubscription == nil ? "Surge Relay 输出 · 本地文件来源"
+                        : "Surge Relay 输出 · 已恢复订阅来源", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.caption)
+                        .foregroundStyle(Design.Palette.accent)
+                    Text("导入只会在本机建立管理记录，不会改写 iCloud 中的原文件。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .padding(12)
@@ -262,6 +298,24 @@ struct LocalModuleImportPreviewView: View {
                 .strokeBorder(isSelected ? Design.Palette.accent.opacity(0.45) : Design.Palette.stroke, lineWidth: 1)
         }
         .opacity(isSelected ? 1 : 0.62)
+    }
+
+    private var filteredSkippedFiles: [LocalModuleScanSkippedFile] {
+        let query = skippedSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return skippedFiles.filter {
+            (skippedReason == "全部" || $0.reason == skippedReason)
+                && (query.isEmpty || $0.relativePath.localizedCaseInsensitiveContains(query)
+                    || $0.reason.localizedCaseInsensitiveContains(query))
+        }
+    }
+
+    private var skippedReasonGroups: [LocalModuleSkippedReasonGroup] {
+        Dictionary(grouping: filteredSkippedFiles, by: \.reason)
+            .map { LocalModuleSkippedReasonGroup(reason: $0.key, files: $0.value) }
+            .sorted {
+                if $0.files.count != $1.files.count { return $0.files.count > $1.files.count }
+                return $0.reason.localizedStandardCompare($1.reason) == .orderedAscending
+            }
     }
 
     private func selectionBinding(forID id: String) -> Binding<Bool> {
@@ -334,6 +388,13 @@ struct LocalModuleImportPreviewView: View {
         isImporting = false
         dismiss()
     }
+}
+
+private struct LocalModuleSkippedReasonGroup: Identifiable {
+    let reason: String
+    let files: [LocalModuleScanSkippedFile]
+
+    var id: String { reason }
 }
 
 struct ModuleLinksSheet: View {

@@ -17,7 +17,7 @@ class NativeQAFixtureTests(unittest.TestCase):
             manifest = generate(root, [100])
             scenario = manifest["scenarios"][0]
             settings = json.loads((Path(scenario["root"]) / "Configuration/settings.json").read_text())
-            for field in ["automaticallyPublish", "automaticallyUpdateOnLaunch", "watchesLocalModuleChanges", "publishToGitHub", "publishToLocal", "webServerEnabled"]:
+            for field in ["automaticallyPublish", "automaticallyUpdateOnLaunch", "watchesLocalModuleChanges", "publishToGitHub", "publishToLocal", "syncModuleRegistryAcrossDevices", "checksSourceHealthAutomatically"]:
                 self.assertFalse(settings[field])
             modules = json.loads((Path(scenario["root"]) / "Configuration/modules.json").read_text())
             self.assertEqual(len(modules), 100)

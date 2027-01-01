@@ -3,6 +3,7 @@ import SwiftUI
 struct WorkspaceOverviewView: View {
     @Environment(AppModel.self) private var model
     let addModule: () -> Void
+    let editModule: (RelayModule) -> Void
     let scanLocalModules: () -> Void
     let filterModules: (ModuleFilter) -> Void
 
@@ -86,7 +87,7 @@ struct WorkspaceOverviewView: View {
             .help(model.updateAdmission.isAccepted ? "更新全部可更新模块" : model.updateAdmission.message)
 
             Button(action: scanLocalModules) {
-                Label("扫描本地", systemImage: "folder.badge.plus")
+                Label("扫描本地模块", systemImage: "folder.badge.plus")
             }
             .buttonStyle(.bordered)
             .disabled(model.isWorking)
@@ -104,7 +105,7 @@ struct WorkspaceOverviewView: View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 4), spacing: 4) {
             metric("全部模块", summary.totalCount, .all)
             metric("可更新", summary.updateableCount, .updatable)
-            metric("本地模块", summary.localCount, .local)
+            metric("有本地副本", summary.localCount, .local)
             metric("需要处理", summary.attentionCount, .attention)
         }
         .padding(8)
@@ -163,7 +164,7 @@ struct WorkspaceOverviewView: View {
                     Button("添加模块", systemImage: "plus", action: addModule)
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("workspace.add")
-                    Button("扫描本地", systemImage: "folder.badge.plus", action: scanLocalModules)
+                    Button("扫描本地模块", systemImage: "folder.badge.plus", action: scanLocalModules)
                         .buttonStyle(.bordered)
                         .disabled(model.isWorking)
                 }
@@ -218,6 +219,13 @@ struct WorkspaceOverviewView: View {
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                         }
+                        if module.state == .failed,
+                           UpdateFailureFormatter.isUnavailableSourceFailure(module.lastError ?? "") {
+                            Button("检查来源") { editModule(module) }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .help("检查原始链接或替换来源地址；原缓存保持不变")
+                        }
                         Button {
                             model.selectedModuleID = module.id
                         } label: {
@@ -243,7 +251,7 @@ struct WorkspaceOverviewView: View {
                     enabled: model.settings.publishToLocal,
                     configured: localStorageFormats.contains { !model.settings.localModuleDirectory(for: $0).isEmpty },
                     detail: localStorageFormats.isEmpty ? "尚未启用客户端本地目录" : localStorageFormats.map(\.title).joined(separator: " · "),
-                    caption: "\(localStorageFormats.count) 个客户端已启用 · \(model.modules.lazy.filter(\.hasLocalStorageTarget).count) 个本地模块",
+                    caption: "\(localStorageFormats.count) 个客户端已启用 · \(model.modules.lazy.filter(\.hasLocalStorageTarget).count) 个模块含本地副本",
                     action: openPublishingSettings
                 )
                 WorkspaceDestinationCard(
@@ -315,7 +323,14 @@ struct WorkspaceOverviewView: View {
 
     private func attentionMessage(for module: RelayModule) -> String {
         if let error = module.localOutputError { return error.components(separatedBy: .newlines).first ?? error }
-        if module.state == .failed { return module.failureSummary ?? "更新失败，请查看错误详情" }
+        if module.state == .failed {
+            if UpdateFailureFormatter.isUnavailableSourceFailure(module.lastError ?? "") {
+                return module.contentHash == nil
+                    ? "来源返回 404/410，检查链接或替换地址"
+                    : "来源返回 404/410，已保留上次缓存"
+            }
+            return module.failureSummary ?? "更新失败，请查看错误详情"
+        }
         if module.hasSyncConflict { return "本地发布文件与 GitHub 内容不同，需要选择保留的版本" }
         return "上游内容已变化，需要检查本地编辑"
     }

@@ -33,6 +33,24 @@ final class UpdateFailureTests: XCTestCase {
         XCTAssertTrue(summary.hasSuffix("…"))
     }
 
+    func testUpdateFailureFormatterDistinguishesRemovedSourceFromMissingSource() {
+        let sourceURL = "https://example.com/module.sgmodule"
+        let notFound = UpdateFailureFormatter.detailedMessage(
+            for: RelayError.httpFailure(status: 404, message: ""),
+            sourceURL: sourceURL
+        )
+        let gone = UpdateFailureFormatter.detailedMessage(
+            for: RelayError.httpFailure(status: 410, message: ""),
+            sourceURL: sourceURL
+        )
+
+        XCTAssertTrue(notFound.contains("请检查文件是否已删除"))
+        XCTAssertTrue(gone.contains("来源已明确移除"))
+        XCTAssertTrue(UpdateFailureFormatter.isUnavailableSourceFailure(notFound))
+        XCTAssertTrue(UpdateFailureFormatter.isUnavailableSourceFailure(gone))
+        XCTAssertFalse(UpdateFailureFormatter.isUnavailableSourceFailure("连接原始链接超时"))
+    }
+
     func testUpdateFailureFormatterKeepsSourceCheckReasonWhenConversionIsGeneric() {
         let message = UpdateFailureFormatter.detailedMessage(
             for: RelayError.invalidOutput("Script-Hub 转换失败。"),

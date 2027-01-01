@@ -178,6 +178,7 @@ struct LocalModuleScanCandidate: Identifiable, Hashable, Sendable {
     var sourceContentHash: String?
     var rootDirectoryPath: String? = nil
     var outputFormat: ModuleOutputFormat = .surge
+    var wasManagedPublishedOutput: Bool = false
 
     var id: String { outputFormat == .surge ? relativePath : outputFormat.rawValue + ":" + relativePath }
 
@@ -272,8 +273,12 @@ enum LocalModuleScanner {
             throw RelayError.invalidOutput("本地来源路径已改变，请重新扫描")
         }
         let data = try SourceRevisionService.readLocalSource(fileURL)
-        guard !ManagedPublishedFile.hasManagementHeader(data) else {
-            throw RelayError.invalidOutput("这是 Surge Relay 发布文件，请重新扫描")
+        let isManagedOutput = ManagedPublishedFile.hasManagementHeader(data)
+        guard !isManagedOutput || (
+            candidate.wasManagedPublishedOutput
+                && ManagedPublishedFile.isManaged(data, relativePath: relativePath)
+        ) else {
+            throw RelayError.invalidOutput("这是 Surge Relay 发布文件，但管理路径不匹配，请重新扫描")
         }
         guard let content = String(data: data, encoding: .utf8) else {
             throw RelayError.invalidOutput("来源不是有效的 UTF-8 模块文本。")
@@ -418,7 +423,10 @@ enum LocalModuleScanner {
                 ))
                 continue
             }
-            if ManagedPublishedFile.hasManagementHeader(data) {
+            let isManagedOutput = ManagedPublishedFile.hasManagementHeader(data)
+            let isManagedAtCurrentPath = isManagedOutput
+                && ManagedPublishedFile.isManaged(data, relativePath: normalizedRelativePath)
+            if isManagedOutput && !isManagedAtCurrentPath {
                 skipped.append(LocalModuleScanSkippedFile(
                     relativePath: normalizedRelativePath,
                     reason: "这是 Surge Relay 发布文件"
@@ -478,7 +486,8 @@ enum LocalModuleScanner {
                 scriptHubSubscription: subscription,
                 sourceContentHash: sourceContentHash,
                 rootDirectoryPath: root.path,
-                outputFormat: outputFormat
+                outputFormat: outputFormat,
+                wasManagedPublishedOutput: isManagedAtCurrentPath
             ))
         }
 

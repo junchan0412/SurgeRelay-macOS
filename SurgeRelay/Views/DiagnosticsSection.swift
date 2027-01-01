@@ -5,6 +5,7 @@ struct DiagnosticsSection: View {
     let module: RelayModule
     let onOpenPreview: () -> Void
     let loadSyncComparison: () -> Void
+    var onEdit: () -> Void = {}
 
     @Environment(AppModel.self) private var model
 
@@ -37,6 +38,20 @@ struct DiagnosticsSection: View {
                     Text(failureCacheNote)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
+                    if UpdateFailureFormatter.isUnavailableSourceFailure(error) {
+                        HStack {
+                            Button("检查来源 / 替换地址", action: onEdit)
+                            Button("保留缓存并暂停自动更新") {
+                                Task {
+                                    do { try await model.keepCachedModuleAndPauseAutomaticUpdates(moduleID: module.id) }
+                                    catch { model.presentedError = error.localizedDescription }
+                                }
+                            }
+                            .disabled(module.contentHash == nil || model.isWorking || module.refreshIntervalMinutes == 0)
+                        }.controlSize(.small)
+                        Text(module.refreshIntervalMinutes == 0 ? "自动更新已暂停；缓存和已有输出保持不变。" : "暂停仅影响此模块，不删除缓存或输出。")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
                 }
                 .padding(14)
                 .background(Design.Palette.error.opacity(0.06), in: RoundedRectangle(cornerRadius: Design.Radius.card, style: .continuous))

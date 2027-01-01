@@ -568,11 +568,13 @@ extension AppModel {
     func persistModules() throws {
         if defersModulePersistence { return }
         enqueueConfiguration(modules, fileName: "modules.json")
+        scheduleSharedModuleRegistrySync()
     }
 
     func persistModulesIfNeeded(force: Bool = false) throws {
         if defersModulePersistence, !force { return }
         enqueueConfiguration(modules, fileName: "modules.json")
+        scheduleSharedModuleRegistrySync()
     }
 
     func persistModulesIfNeededIgnoringErrors(force: Bool = false) {

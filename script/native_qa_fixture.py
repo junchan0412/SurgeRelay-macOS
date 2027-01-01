@@ -83,7 +83,8 @@ def generate(root, counts=COUNTS):
             "outputDirectory": str(output), "localModuleDirectory": str(sources), "localPublishedRootDirectory": str(output),
             "refreshIntervalMinutes": 0, "automaticallyUpdateOnLaunch": False,
             "automaticallyUpdateScriptHub": False, "automaticallyPublish": False, "watchesLocalModuleChanges": False,
-            "launchAtLogin": False, "publishToLocal": False, "publishToGitHub": False, "webServerEnabled": False,
+            "launchAtLogin": False, "publishToLocal": False, "publishToGitHub": False,
+            "syncModuleRegistryAcrossDevices": False, "checksSourceHealthAutomatically": False,
             "github": {"owner": "", "repository": "", "branch": "main", "directory": "modules"}, "githubToken": ""
         })
         write_json(configuration / "update-history.json", [])
