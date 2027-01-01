@@ -179,6 +179,7 @@ struct LocalModuleScanCandidate: Identifiable, Hashable, Sendable {
     var rootDirectoryPath: String? = nil
     var outputFormat: ModuleOutputFormat = .surge
     var wasManagedPublishedOutput: Bool = false
+    var managedPublishedRelativePath: String? = nil
 
     var id: String { outputFormat == .surge ? relativePath : outputFormat.rawValue + ":" + relativePath }
 
@@ -250,6 +251,17 @@ enum LocalModuleScanner {
         }
     }
 
+    private static func hasOriginalManagedOutput(
+        at relativePath: String,
+        rootDirectoryPath: String
+    ) -> Bool {
+        guard let originalURL = LocalSourcePathResolver.fileURL(relativePath: relativePath,
+            rootDirectoryPath: rootDirectoryPath),
+              (try? originalURL.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+              let data = try? SourceRevisionService.readLocalSource(originalURL) else { return false }
+        return ManagedPublishedFile.isManaged(data, relativePath: relativePath)
+    }
+
     static func snapshotForImport(
         _ candidate: LocalModuleScanCandidate,
         rootDirectoryPath: String,
@@ -274,9 +286,11 @@ enum LocalModuleScanner {
         }
         let data = try SourceRevisionService.readLocalSource(fileURL)
         let isManagedOutput = ManagedPublishedFile.hasManagementHeader(data)
+        let managedRelativePath = ManagedPublishedFile.managedRelativePath(in: data)
         guard !isManagedOutput || (
             candidate.wasManagedPublishedOutput
-                && ManagedPublishedFile.isManaged(data, relativePath: relativePath)
+                && candidate.managedPublishedRelativePath == managedRelativePath
+                && managedRelativePath != nil
         ) else {
             throw RelayError.invalidOutput("这是 Surge Relay 发布文件，但管理路径不匹配，请重新扫描")
         }
@@ -304,6 +318,8 @@ enum LocalModuleScanner {
         refreshed.scriptHubSubscription = subscription
         refreshed.scriptHubOptions = subscription?.options ?? ScriptHubOptions()
         refreshed.sourceContentHash = subscription == nil ? data.sha256String : nil
+        refreshed.wasManagedPublishedOutput = isManagedOutput
+        refreshed.managedPublishedRelativePath = managedRelativePath
         return LocalModuleImportSourceSnapshot(candidate: refreshed, fileURL: fileURL, data: data, content: content)
     }
 
@@ -424,12 +440,20 @@ enum LocalModuleScanner {
                 continue
             }
             let isManagedOutput = ManagedPublishedFile.hasManagementHeader(data)
-            let isManagedAtCurrentPath = isManagedOutput
-                && ManagedPublishedFile.isManaged(data, relativePath: normalizedRelativePath)
-            if isManagedOutput && !isManagedAtCurrentPath {
+            let managedRelativePath = ManagedPublishedFile.managedRelativePath(in: data)
+            guard !isManagedOutput || managedRelativePath != nil else {
                 skipped.append(LocalModuleScanSkippedFile(
                     relativePath: normalizedRelativePath,
-                    reason: "这是 Surge Relay 发布文件"
+                    reason: "Surge Relay 发布标记损坏"
+                ))
+                continue
+            }
+            if let managedRelativePath,
+               LocalSourcePathResolver.pathIdentity(managedRelativePath) != relativeKey,
+               hasOriginalManagedOutput(at: managedRelativePath, rootDirectoryPath: root.path) {
+                skipped.append(LocalModuleScanSkippedFile(
+                    relativePath: normalizedRelativePath,
+                    reason: "这是已存在 Surge Relay 输出的重复副本"
                 ))
                 continue
             }
@@ -487,7 +511,8 @@ enum LocalModuleScanner {
                 sourceContentHash: sourceContentHash,
                 rootDirectoryPath: root.path,
                 outputFormat: outputFormat,
-                wasManagedPublishedOutput: isManagedAtCurrentPath
+                wasManagedPublishedOutput: isManagedOutput,
+                managedPublishedRelativePath: managedRelativePath
             ))
         }
 

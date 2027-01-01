@@ -3,6 +3,21 @@
     <channel>
         <title>Surge Relay</title>
         <item>
+            <title>3.9.1</title>
+            <pubDate>Sat, 02 Jan 2027 01:14:10 +0800</pubDate>
+            <link>https://github.com/junchan0412/SurgeRelay-macOS/releases/tag/v3.9.1</link>
+            <sparkle:version>130</sparkle:version>
+            <sparkle:shortVersionString>3.9.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# Surge Relay 3.9.1
+
+
+- 修复跨设备扫描时，合法的 Surge Relay 输出因发布标记中的相对路径与本机模块根目录层级不同而被误判跳过的问题。现在会作为可恢复候选显示原输出路径与本机路径。
+- 导入时重新校验扫描时读取的管理标记；标记被替换或改变时拒绝导入。接管只建立本机管理记录与缓存，不改写原文件。
+]]></description>
+            <enclosure url="https://github.com/junchan0412/SurgeRelay-macOS/releases/download/v3.9.1/Surge-Relay-3.9.1.app.zip" length="12256387" type="application/zip" sparkle:edSignature="5eWTmiTZq/Oq2d02QubPInspQ2cJKnCL9eP+3xNf3X+OxLatG9kemcT1sclmS5+bc3u/yfw3ab1gSG9nzF0eAg=="/>
+        </item>
+        <item>
             <title>3.9.0</title>
             <pubDate>Fri, 01 Jan 2027 20:43:01 +0800</pubDate>
             <link>https://github.com/junchan0412/SurgeRelay-macOS/releases/tag/v3.9.0</link>

@@ -186,8 +186,101 @@ final class LocalModuleScannerTests: XCTestCase {
 
         XCTAssertEqual(report.candidates.map(\.relativePath), ["Old-Combined.sgmodule", "Original.sgmodule"])
         XCTAssertEqual(report.skippedFiles.count, 2)
-        XCTAssertTrue(report.skippedFiles.allSatisfy { $0.reason == "这是 Surge Relay 发布文件" })
+        XCTAssertEqual(Set(report.skippedFiles.map(\.reason)), [
+            "Surge Relay 发布标记损坏",
+            "这是已存在 Surge Relay 输出的重复副本"
+        ])
         XCTAssertEqual(try Data(contentsOf: root.appending(path: "Original.sgmodule")), original)
+    }
+
+    func testScanCanRecoverManagedOutputWhenOtherMacUsedDifferentRootDepth() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let currentPath = "Documents/Sgmodule/Tools/Relay-Output.sgmodule"
+        let previousPath = "Tools/Relay-Output.sgmodule"
+        let output = Data("""
+        #!name=Relay Output
+        #SUBSCRIBED http://script.hub/file/_start_/https://example.com/source.sgmodule/_end_/Relay-Output.sgmodule?type=surge-module&target=surge-module
+        [Rule]
+        FINAL,DIRECT
+        """.utf8)
+        let file = root.appending(path: currentPath)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let published = ManagedPublishedFile.dataWrapping(output, relativePath: previousPath)
+        try published.write(to: file)
+
+        let report = try LocalModuleScanner.report(in: root.path, existingModules: [], publishedFilePaths: [])
+        let candidate = try XCTUnwrap(report.candidates.first)
+        XCTAssertEqual(candidate.relativePath, currentPath)
+        XCTAssertEqual(candidate.managedPublishedRelativePath, previousPath)
+        XCTAssertTrue(candidate.wasManagedPublishedOutput)
+        XCTAssertEqual(candidate.sourceURL, "https://example.com/source.sgmodule")
+        XCTAssertTrue(report.skippedFiles.isEmpty)
+
+        let snapshot = try LocalModuleScanner.snapshotForImport(candidate, rootDirectoryPath: root.path)
+        XCTAssertEqual(snapshot.candidate.localStorageRelativePath, currentPath)
+        XCTAssertEqual(snapshot.candidate.managedPublishedRelativePath, previousPath)
+        XCTAssertEqual(try Data(contentsOf: file), published)
+    }
+
+    @MainActor
+    func testScreenshotScenarioImportsThirteenPlainAndSixtyOneManagedOutputs() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let directory = root.appending(path: "iCloud")
+        let folder = "Documents/Sgmodule/(#3广告模块)"
+        try FileManager.default.createDirectory(at: directory.appending(path: folder), withIntermediateDirectories: true)
+        var originalFiles: [URL: Data] = [:]
+        for index in 0..<74 {
+            let name = "模块-\(index).sgmodule"
+            let content = Data("#!name=模块 \(index)\n[Rule]\nDOMAIN,example.com,DIRECT".utf8)
+            let bytes = index < 61 ? ManagedPublishedFile.dataWrapping(content,
+                relativePath: "(#3广告模块)/" + name) : content
+            let file = directory.appending(path: folder + "/" + name)
+            try bytes.write(to: file)
+            originalFiles[file] = bytes
+        }
+        let context = WorkspaceContext(id: UUID(), name: "Screenshot scan recovery",
+            configurationDirectory: root.appending(path: "Configuration"),
+            cacheDirectory: root.appending(path: "Cache"), allowsLegacyFallback: false)
+        let model = AppModel(context: context, persistsOnInit: false)
+        defer { model.persistenceFeedbackTask?.cancel() }
+        model.settings.setLocalStorage(ClientLocalStorage(isEnabled: true, directory: directory.path), for: .surge)
+        model.settings.publishToLocal = false
+        model.settings.publishToGitHub = false
+        model.settings.watchesLocalModuleChanges = false
+        let report = try await model.scanExistingLocalModules()
+        XCTAssertEqual(report.candidates.count, 74)
+        XCTAssertEqual(report.candidates.filter(\.wasManagedPublishedOutput).count, 61)
+        XCTAssertTrue(report.skippedFiles.isEmpty)
+        await model.importLocalModules(report.candidates)
+        XCTAssertNil(model.presentedError)
+        XCTAssertEqual(model.modules.count, 74)
+        for (file, bytes) in originalFiles { XCTAssertEqual(try Data(contentsOf: file), bytes) }
+        let repeated = try await model.scanExistingLocalModules()
+        XCTAssertTrue(repeated.candidates.isEmpty)
+        XCTAssertEqual(repeated.skippedFiles.count, 74)
+    }
+
+    func testMismatchedManagedMarkerMustStillMatchTheScannedCandidateAtImport() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let path = "New-Root/Relay-Output.sgmodule"
+        let file = root.appending(path: path)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let original = ManagedPublishedFile.dataWrapping(Data("#!name=Relay\n[Rule]\nFINAL,DIRECT".utf8),
+            relativePath: "Old-Root/Relay-Output.sgmodule")
+        try original.write(to: file)
+        let candidate = try XCTUnwrap(LocalModuleScanner.report(in: root.path,
+            existingModules: [], publishedFilePaths: []).candidates.first)
+        let replaced = ManagedPublishedFile.dataWrapping(Data("#!name=Replacement\n[Rule]\nREJECT".utf8),
+            relativePath: "Other-Root/Relay-Output.sgmodule")
+        try replaced.write(to: file)
+
+        XCTAssertThrowsError(try LocalModuleScanner.snapshotForImport(candidate, rootDirectoryPath: root.path)) {
+            XCTAssertTrue($0.localizedDescription.contains("管理路径不匹配"))
+        }
     }
 
     func testScanCanAdoptPublishedOutputAtItsManagedPathOnAnotherDevice() throws {
@@ -217,7 +310,7 @@ final class LocalModuleScannerTests: XCTestCase {
     }
 
     @MainActor
-    func testImportAdoptsPublishedOutputWithoutChangingICloudFile() async throws {
+    func testImportAdoptsPublishedOutputFromDifferentRootDepthWithoutChangingICloudFile() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let directory = root.appending(path: "Modules")
@@ -230,7 +323,9 @@ final class LocalModuleScannerTests: XCTestCase {
         FINAL,DIRECT
         """.utf8)
         let file = directory.appending(path: relativePath)
-        try ManagedPublishedFile.dataWrapping(output, relativePath: relativePath).write(to: file)
+        let previousMacPath = "Documents/Sgmodule/Tools/Relay-Output.sgmodule"
+        let expectedFile = ManagedPublishedFile.dataWrapping(output, relativePath: previousMacPath)
+        try expectedFile.write(to: file)
 
         let context = WorkspaceContext(id: UUID(), name: "Cross-device adoption",
             configurationDirectory: root.appending(path: "Configuration"),
@@ -246,13 +341,13 @@ final class LocalModuleScannerTests: XCTestCase {
         let report = try await model.scanExistingLocalModules()
         let candidate = try XCTUnwrap(report.candidates.first)
         XCTAssertEqual(candidate.relativePath, relativePath)
+        XCTAssertEqual(candidate.managedPublishedRelativePath, previousMacPath)
         await model.importLocalModules([candidate])
 
         let imported = try XCTUnwrap(model.modules.first)
         XCTAssertEqual(imported.sourceURL, "https://example.com/source.sgmodule")
         XCTAssertEqual(imported.localStorageRelativePath, relativePath)
         XCTAssertEqual(imported.outputFormat, .surge)
-        let expectedFile = ManagedPublishedFile.dataWrapping(output, relativePath: relativePath)
         XCTAssertEqual(try Data(contentsOf: file), expectedFile)
         let cachedContent = try await model.fileStore.readComponent(id: imported.id)
         XCTAssertTrue(try XCTUnwrap(cachedContent).contains("FINAL,DIRECT"))

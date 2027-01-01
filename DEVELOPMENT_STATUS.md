@@ -6,7 +6,7 @@
 
 | 项目 | 当前值 |
 | --- | --- |
-| 版本 | 3.9.0 (129) |
+| 版本 | 3.9.1 (130) |
 | macOS deployment target | 15.0 |
 | Swift | 6.0，strict concurrency complete |
 
@@ -53,11 +53,11 @@
 | --- | --- |
 | 应用 Swift 文件 | 176 |
 | Swift 测试文件（unit / UI） | 51 / 1 |
-| 源码中的 XCTest 方法 | 645 |
+| 源码中的 XCTest 方法 | 648 |
 | Services / Models / Views / Utilities / App-Core | 65 / 29 / 47 / 3 / 32 |
-| 应用 Swift 行数 | 32,940 |
-| 测试 Swift 行数 | 16,419 |
-| CHANGELOG release 段落 | 129 |
+| 应用 Swift 行数 | 32,973 |
+| 测试 Swift 行数 | 16,514 |
+| CHANGELOG release 段落 | 130 |
 
 ## 主要维护热点
 
@@ -73,7 +73,7 @@
 | SurgeRelay/Views/ModuleSidebarView.swift | 663 |
 | SurgeRelay/AppModel+Modules.swift | 608 |
 | SurgeRelay/Services/PersistenceStore.swift | 553 |
-| SurgeRelay/Services/LocalModuleScanner.swift | 503 |
+| SurgeRelay/Services/LocalModuleScanner.swift | 528 |
 | SurgeRelay/Views/Components.swift | 494 |
 
 ## 当前优化顺序
@@ -92,7 +92,7 @@
 ~~~bash
 git diff --check
 node script/generate_project_status.mjs --check
-VERSION=3.9.0 BUILD=129 ./script/check_release_configuration.sh
+VERSION=3.9.1 BUILD=130 ./script/check_release_configuration.sh
 
 ./script/run_swift_qa.sh
 

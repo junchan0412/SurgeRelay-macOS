@@ -284,6 +284,14 @@ struct LocalModuleImportPreviewView: View {
                         : "Surge Relay 输出 · 已恢复订阅来源", systemImage: "arrow.triangle.2.circlepath")
                         .font(.caption)
                         .foregroundStyle(Design.Palette.accent)
+                    if let managedPath = candidate.managedPublishedRelativePath,
+                       LocalSourcePathResolver.pathIdentity(managedPath)
+                        != LocalSourcePathResolver.pathIdentity(candidate.localStorageRelativePath) {
+                        Text("原输出路径：\(managedPath)；本机路径：\(candidate.localStorageRelativePath)")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
                     Text("导入只会在本机建立管理记录，不会改写 iCloud 中的原文件。")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
