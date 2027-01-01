@@ -1,6 +1,6 @@
 # Surge Relay 当前项目报告
 
-检查日期：2027-01-01（Asia/Shanghai）
+检查日期：2027-01-02（Asia/Shanghai）
 目标版本：3.9.1（build 130）
 本机 QA 运行环境：macOS 27.4，Xcode 27.3，最低部署目标 macOS 15.0
 
@@ -41,8 +41,8 @@ Surge Relay 是 macOS 原生多客户端模块工作台，提供模块登记、S
 | 跨设备扫描恢复 | 覆盖不同 Mac 根目录深度下 marker 路径恢复、恢复订阅来源、导入不改写原文件及扫描后 marker 被替换时拒绝导入 |
 | 来源健康 | 6 项通过，覆盖 404/410、Retry-After、HEAD/Range、缓存保留与不改写本地源 |
 | 原生 UI scheme | 5 项中 3 项通过、2 项失败。失败点分别是预期错误详情按钮未出现、首次空状态断言超时；UI 日志显示 Codex 窗口参与 UI interruption，需隔离桌面会话复测，不能记为通过 |
-| 发布预检 | 当前版本 appcast 与 release key 资产生成前待通过；应在 appcast 更新后运行 |
-| 公共 Release | 3.9.0 已公开；3.9.1 尚未发布 |
+| 发布预检 | 3.9.1（130）通过；通用 ZIP/PKG、代码签名、Sparkle 签名、SHA-256、macOS 15 二进制兼容及包启动检查通过 |
+| 公共 Release | 3.9.1 已公开；已验证 GitHub 资产 digest、匿名 ZIP 字节和线上 appcast 与本地一致；GitHub QA 仍排队，未计为通过 |
 
 完整的逐项产品观察、已做改进和后续验证建议见 [产品体验走查](PRODUCT_EXPERIENCE_REVIEW.md)。
 
